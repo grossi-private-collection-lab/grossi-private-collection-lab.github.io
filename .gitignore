@@ -1,0 +1,13 @@
+# Nothing private belongs here: no workbooks, no real photographs, no saved archives, no exported results.
+*.xlsx
+*.xlsm
+*.csv
+*.zip
+*.heic
+*.HEIC
+*.jpeg
+*.jpg
+!icons/*.png
+Grossi Lab results*.json
+.DS_Store
+__pycache__/

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Grossi Lab">
+  <rect width="1024" height="1024" fill="#d9480f"/>
+  <g fill="none" stroke="#ffffff" stroke-width="44" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M420 190h184M452 190v230L268 716c-26 44 6 100 58 100h372c52 0 84-56 58-100L572 420V190"/>
+  </g>
+  <path d="M360 600h304l92 132c14 22-2 52-30 52H298c-28 0-44-30-30-52z" fill="#ffffff"/>
+  <circle cx="470" cy="676" r="26" fill="#d9480f"/><circle cx="566" cy="716" r="18" fill="#d9480f"/><circle cx="548" cy="640" r="12" fill="#d9480f"/>
+  <text x="512" y="944" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-weight="700" font-size="112" letter-spacing="18" fill="#ffffff">LAB</text>
+</svg>
