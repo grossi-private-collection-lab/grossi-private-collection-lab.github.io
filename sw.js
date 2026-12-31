@@ -1,8 +1,8 @@
 /* Grossi Lab: offline support for the test tool only. It keeps the tool's own files and answers only for those.
    It never touches stored test data and makes no requests to any other site. */
-const BUILD = '4A.1.0';
+const BUILD = '4A.2.0';
 const CACHE = 'grossi-lab-' + BUILD;
-const ASSETS = ['./', 'index.html', 'lab.css', 'manifest.webmanifest', 'js/util.js', 'js/db.js', 'js/zip.js', 'js/archive.js', 'js/synth.js', 'js/imaging.js', 'js/app.js', 'js/worker.js',
+const ASSETS = ['./', 'index.html', 'lab.css', 'manifest.webmanifest', 'js/util.js', 'js/identity.js', 'js/versions.js', 'js/db.js', 'js/zip.js', 'js/archive.js', 'js/synth.js', 'js/library.js', 'js/imaging.js', 'js/importer.js', 'js/synthpkg.js', 'js/frames.js', 'js/app.js', 'js/worker.js',
   'icons/icon.svg', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 self.addEventListener('install', (event) => { event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' }))))); });
 self.addEventListener('activate', (event) => { event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('grossi-lab-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

@@ -24,9 +24,9 @@
       const ifd = tiff + u32(tiff + 4), n = u16(ifd); for (let i = 0; i < n; i++) if (u16(ifd + 2 + i * 12) === 0x8825) return true; } catch (e) {} return false; };
 
   const decode = async (file) => {
-    if (window.createImageBitmap) { try { return { src: await createImageBitmap(file), how: 'createImageBitmap' }; } catch (e) {} }
+    if (window.createImageBitmap) { try { return { src: await U.within(createImageBitmap(file), 15000, 'opening a picture'), how: 'createImageBitmap' }; } catch (e) {} }
     const url = URL.createObjectURL(file);
-    try { const img = new Image(); img.decoding = 'async'; img.src = url; await (img.decode ? img.decode() : new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('The picture could not be opened')); })); return { src: img, how: 'image element', url }; }
+    try { const img = new Image(); img.decoding = 'async'; img.src = url; await U.within(img.decode ? img.decode() : new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('The picture could not be opened')); }), 30000, 'opening a picture'); return { src: img, how: 'image element', url }; }
     catch (e) { URL.revokeObjectURL(url); throw new Error('This picture could not be opened by the browser'); }
   };
   /** Reduce in halving steps (kept under the iPhone's canvas size limit), then to the final size. */

@@ -1,0 +1,1807 @@
+{
+ "rulesVersion": 2,
+ "about": "Examples both the package checker (Python) and the app (JavaScript) must agree on. Expected results are written by hand. All products are invented.",
+ "values": [
+  {
+   "field": "Size",
+   "a": "6⅛ × 52",
+   "b": "6⅛ x 52",
+   "same": true,
+   "why": "reported: multiplication sign and letter x"
+  },
+  {
+   "field": "Batch Number",
+   "a": "Batch 1-23",
+   "b": "Batch 12-3",
+   "same": false,
+   "why": "reported: digits grouped differently"
+  },
+  {
+   "field": "Release or Edition",
+   "a": "Batch 1-23",
+   "b": "Batch 12-3",
+   "same": false,
+   "why": "reported, in a release field"
+  },
+  {
+   "field": "Size",
+   "a": "6⅛ × 52",
+   "b": "6 1/8 x 52",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "6⅛ × 52",
+   "b": "6-1/8 × 52",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "6⅛ × 52",
+   "b": "6.125 x 52",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "6⅛ × 52",
+   "b": "6⅛x52",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "6⅛ × 52",
+   "b": "6⅛ X 52",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "6⅛ × 52",
+   "b": "6⅛\" x 52",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "6⅛ × 52",
+   "b": "6⅛″ × 52 RG",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "6⅛ × 52",
+   "b": "6⅛ by 52",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "6⅛ × 52",
+   "b": "6 ⅛ * 52",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "6⁵⁄₁₆ × 50",
+   "b": "6 5/16 x 50",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "6⁵⁄₁₆ × 50",
+   "b": "6.3125 x 50",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "5½ × 50",
+   "b": "5.5 x 50",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "5½ × 50",
+   "b": "5,5 x 50",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "5 × 50",
+   "b": "5.0 x 50",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "7 × 47",
+   "b": "7 x 47 ring gauge",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "6⅛ × 52",
+   "b": "618 x 52",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "6⅛ × 52",
+   "b": "61/8 x 52",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "6⅛ × 52",
+   "b": "6⅜ x 52",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "6⅛ × 52",
+   "b": "6⅛ x 54",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "6⅛ × 52",
+   "b": "6 x 52",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "6 × 52",
+   "b": "65 x 2",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "5½ × 50",
+   "b": "5 x 50",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "5½ × 50",
+   "b": "51/2 x 50",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "6 × 60",
+   "b": "60 x 6",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "5 × 50",
+   "b": "5 x 5",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Size",
+   "a": "6⁵⁄₁₆ × 50",
+   "b": "65/16 x 50",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Length in",
+   "a": 6.125,
+   "b": "6⅛",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Length in",
+   "a": 6.3125,
+   "b": "6⁵⁄₁₆",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Length in",
+   "a": 6.3125,
+   "b": "6 5/16\"",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Length in",
+   "a": 5.5,
+   "b": "5½ in",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Length in",
+   "a": 5,
+   "b": "127 mm",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Length in",
+   "a": 5,
+   "b": "12.7 cm",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Length in",
+   "a": 6,
+   "b": "6.0",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Length in",
+   "a": 6.125,
+   "b": 6.25,
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Length in",
+   "a": 5.5,
+   "b": 55,
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Length in",
+   "a": "5½",
+   "b": "51/2",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Length in",
+   "a": 6.125,
+   "b": "6.12",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Ring Gauge",
+   "a": 52,
+   "b": "52",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Ring Gauge",
+   "a": 52,
+   "b": "52 RG",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Ring Gauge",
+   "a": 52,
+   "b": "ring 52",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Ring Gauge",
+   "a": 52,
+   "b": 54,
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Ring Gauge",
+   "a": 52,
+   "b": 5.2,
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Ring Gauge",
+   "a": 50,
+   "b": 5,
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Vintage",
+   "a": 2015,
+   "b": "2015",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Vintage",
+   "a": 2015,
+   "b": 2015.0,
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Vintage",
+   "a": "NV",
+   "b": "Non-Vintage",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Vintage",
+   "a": "N.V.",
+   "b": "nv",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Vintage",
+   "a": 2015,
+   "b": 2016,
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Vintage",
+   "a": 2015,
+   "b": "NV",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Vintage",
+   "a": 2015,
+   "b": "2015/16",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Vintage",
+   "a": 2015,
+   "b": "circa 2015",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Vintage",
+   "a": 2015,
+   "b": 20.15,
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Distillation Year",
+   "a": 1998,
+   "b": "1998",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Distillation Year",
+   "a": 1998,
+   "b": 1989,
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Bottling Year",
+   "a": "2004 vintage",
+   "b": "2004 Vintage",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Bottling Year",
+   "a": "2004 vintage",
+   "b": "2001 vintage",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Bottle Size mL",
+   "a": 750,
+   "b": "750 mL",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Bottle Size mL",
+   "a": 750,
+   "b": "750ml",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Bottle Size mL",
+   "a": 750,
+   "b": "75 cl",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Bottle Size mL",
+   "a": 750,
+   "b": "0.75 L",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Bottle Size mL",
+   "a": 750,
+   "b": "0,75 l",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Bottle Size mL",
+   "a": 1500,
+   "b": "1.5 L",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Bottle Size mL",
+   "a": 1500,
+   "b": "1,5 L",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Bottle Size mL",
+   "a": 1500,
+   "b": "1,500 mL",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Bottle Size mL",
+   "a": 1000,
+   "b": "1 litre",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Bottle Size mL",
+   "a": 3000,
+   "b": "3 L",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Bottle Size mL",
+   "a": 750,
+   "b": 700,
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Bottle Size mL",
+   "a": 750,
+   "b": "7.50",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Bottle Size mL",
+   "a": 750,
+   "b": "750 cl",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Bottle Size mL",
+   "a": 600,
+   "b": "3 × 200 mL",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Bottle Size mL",
+   "a": 1500,
+   "b": "15 L",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Bottle Size mL",
+   "a": 375,
+   "b": "3.75 L",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Size mL",
+   "a": "3 × 200 mL",
+   "b": "3 x 200 ml",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Size mL",
+   "a": "3 × 200 mL",
+   "b": "2 x 300 ml",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Size mL",
+   "a": "3 × 200 mL",
+   "b": "32 x 00 ml",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Age Statement",
+   "a": "12 Year",
+   "b": "12 Years",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Age Statement",
+   "a": "12 Year",
+   "b": "12 Year Old",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Age Statement",
+   "a": "12 Year",
+   "b": "12yo",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Age Statement",
+   "a": "12 Year",
+   "b": "12 yrs",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Age Statement",
+   "a": "12 Year",
+   "b": 12,
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Age Statement",
+   "a": "12 Year",
+   "b": "Aged 12 Years",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Age Statement",
+   "a": "NAS",
+   "b": "No Age Statement",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Age Statement",
+   "a": "NAS",
+   "b": "N.A.S.",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Age Statement",
+   "a": "Not applicable",
+   "b": "not applicable",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Age Statement",
+   "a": "12 Year",
+   "b": "15 Year",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Age Statement",
+   "a": "12 Year",
+   "b": "1 2 Year",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Age Statement",
+   "a": "12 Year",
+   "b": "NAS",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Age Statement",
+   "a": "NAS",
+   "b": "Not applicable",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Age Statement",
+   "a": "VS",
+   "b": "VSOP",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Age Statement",
+   "a": "12 Year",
+   "b": "12 Month",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Age Statement",
+   "a": "Mixed: NAS, 10 and 16 Year",
+   "b": "Mixed: NAS, 10 and 61 Year",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Release or Edition",
+   "a": "1777 Series",
+   "b": "1777 series",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Release or Edition",
+   "a": "2023 Edition",
+   "b": "2024 Edition",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Release or Edition",
+   "a": "Edition 1/2",
+   "b": "Edition 12",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Release or Edition",
+   "a": "Edition No. 5",
+   "b": "Edition #5",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Release or Edition",
+   "a": "Edition No. 5",
+   "b": "Edition Nº 5",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Release or Edition",
+   "a": "Edition 5",
+   "b": "Edition 5.0",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Release or Edition",
+   "a": "Part I or IV",
+   "b": "Part I or VI",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Release or Edition",
+   "a": "Part I",
+   "b": "Part II",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Release or Edition",
+   "a": "Part I",
+   "b": "Part 1",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Release or Edition",
+   "a": "Release 2019-1",
+   "b": "Release 201-91",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Release or Edition",
+   "a": "Release 2019-1",
+   "b": "Release 2019–1",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Release or Edition",
+   "a": "Release 1.10",
+   "b": "Release 1.1",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Release or Edition",
+   "a": "Release 1.10",
+   "b": "Release 11.0",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Release or Edition",
+   "a": "Release 1,234",
+   "b": "Release 1234",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Release or Edition",
+   "a": "Release 1, 2",
+   "b": "Release 12",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Release or Edition",
+   "a": "Release 1,2",
+   "b": "Release 1.2",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Batch Number",
+   "a": "Batch 12",
+   "b": "12",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Batch Number",
+   "a": "Batch 12",
+   "b": 12,
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Batch Number",
+   "a": "Batch No. 12",
+   "b": "#12",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Batch Number",
+   "a": "A12",
+   "b": "A-12",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Batch Number",
+   "a": "A-12",
+   "b": "a 12",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Batch Number",
+   "a": "B1-23",
+   "b": "B1–23",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Batch Number",
+   "a": "Batch 12",
+   "b": "Batch 21",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Batch Number",
+   "a": "1A-2",
+   "b": "1-A2",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Batch Number",
+   "a": "A1-2",
+   "b": "A-12",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Batch Number",
+   "a": "012",
+   "b": "12",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Batch Number",
+   "a": "12/3",
+   "b": "1/23",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Batch Number",
+   "a": "12/3",
+   "b": "12-3",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Batch Number",
+   "a": "Nova 12",
+   "b": "va 12",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Batch Number",
+   "a": "C923",
+   "b": "C932",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Batch Number",
+   "a": "1.10",
+   "b": "1.1",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Cask Number",
+   "a": "Cask 4471",
+   "b": "4471",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Cask Number",
+   "a": "Barrel #7",
+   "b": "7",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Cask Number",
+   "a": "Cask 447-1",
+   "b": "Cask 44-71",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Cask Number",
+   "a": "4471",
+   "b": "4417",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Collector Set",
+   "a": "Yes",
+   "b": true,
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Collector Set",
+   "a": null,
+   "b": "No",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Collector Set",
+   "a": null,
+   "b": false,
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Collector Set",
+   "a": "Yes",
+   "b": "No",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Collector Set",
+   "a": "Yes",
+   "b": null,
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Bottles per Set",
+   "a": 3,
+   "b": "3",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Bottles per Set",
+   "a": 3,
+   "b": 4,
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Bottles per Set",
+   "a": 12,
+   "b": "1 2",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Wrapper",
+   "a": "Broadleaf–Test Hybrid",
+   "b": "Broadleaf-Test hybrid",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Wrapper",
+   "a": "Leaf Inventée",
+   "b": "Leaf Inventee",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Wrapper",
+   "a": "Invented Shade",
+   "b": "Invented Broadleaf",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Wrapper",
+   "a": "Habano",
+   "b": "Habana",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Vitola",
+   "a": "No. 2",
+   "b": "No.2",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Vitola",
+   "a": "No. 2",
+   "b": "Nº 2",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Vitola",
+   "a": "No. 2",
+   "b": "Number 2",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Vitola",
+   "a": "Fingidos Grandés",
+   "b": "Fingidos Grandes",
+   "same": true,
+   "why": ""
+  },
+  {
+   "field": "Vitola",
+   "a": "No. 2",
+   "b": "No. 7",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Vitola",
+   "a": "Numero VI",
+   "b": "Numero IV",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Vitola",
+   "a": "Toro",
+   "b": "Toro Gordo",
+   "same": false,
+   "why": ""
+  },
+  {
+   "field": "Vitola",
+   "a": "Form 5",
+   "b": "Form V",
+   "same": false,
+   "why": ""
+  }
+ ],
+ "names": [
+  {
+   "name": true,
+   "a": "Batch 1-23",
+   "b": "Batch 12-3",
+   "expect": "different",
+   "why": "reported, in a name"
+  },
+  {
+   "name": true,
+   "a": "Château Imaginé",
+   "b": "CHATEAU IMAGINE",
+   "expect": "same",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Baker's Folly",
+   "b": "Baker’s Folly",
+   "expect": "same",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Baker's Folly",
+   "b": "Bakers Folly",
+   "expect": "same",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "BrightFinch",
+   "b": "Bright Finch",
+   "expect": "same",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Flor de Prueba No.2",
+   "b": "Flor de Prueba No. 2",
+   "expect": "same",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Flor de Prueba No. 2",
+   "b": "Flor de Prueba #2",
+   "expect": "same",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Smith & Sons",
+   "b": "Smith and Sons",
+   "expect": "same",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Trio (3 × 200 mL)",
+   "b": "Trio (3 x 200 ml)",
+   "expect": "same",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Trio (3 × 200 mL)",
+   "b": "Trio 3x200mL",
+   "expect": "same",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "12 Year Old",
+   "b": "12 Years Old",
+   "expect": "same",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Straße",
+   "b": "Strasse",
+   "expect": "same",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Ouzo Ωμέγα",
+   "b": "ouzo ωμεγα",
+   "expect": "same",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Pre-Embargo",
+   "b": "Pre Embargo",
+   "expect": "same",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "46% Special",
+   "b": "46.0% Special",
+   "expect": "same",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "¼ Cask",
+   "b": "1/4 Cask",
+   "expect": "same",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Glenfabicated",
+   "b": "Glenfabricated",
+   "expect": "spelling",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Domaine Imaginare",
+   "b": "Domaine Imaginaire",
+   "expect": "spelling",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Castelo Finto",
+   "b": "Castello Finto",
+   "expect": "spelling",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Rosso Finto",
+   "b": "Rosso Finto Riserva",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Riserva Uno",
+   "b": "Reserva Uno",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Finto Classico",
+   "b": "Finto Superiore",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "12 Year Old",
+   "b": "15 Year Old",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "No. 2",
+   "b": "No. 4",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Numero V",
+   "b": "Numero VI",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Numero V",
+   "b": "Numero 5",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Batch 3",
+   "b": "Batch 4",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Linea 9",
+   "b": "Linea T52",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "1926",
+   "b": "1964",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Prueba 1932",
+   "b": "Prueba 1 932",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "6⅛ Especial",
+   "b": "618 Especial",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Ουζο",
+   "b": "Водка",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Mint",
+   "b": "Mist",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Rosso Uno",
+   "b": "Rossa Uno",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Monte",
+   "b": "Conte",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Toro Largo",
+   "b": "Toro Larga",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Blend No. 1-0",
+   "b": "Blend No. 10",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Black Tag",
+   "b": "Block Tag",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Smith & Sons",
+   "b": "Smith Sons",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Seleccion 1-2 3",
+   "b": "Seleccion 1 23",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "XO",
+   "b": "VSOP",
+   "expect": "different",
+   "why": ""
+  },
+  {
+   "name": true,
+   "a": "Edición Limitada 2010",
+   "b": "Edición Limitada 2001",
+   "expect": "different",
+   "why": ""
+  }
+ ],
+ "products": [
+  {
+   "collection": "wine",
+   "then": {
+    "Producer": "Castello Finto",
+    "Wine": "Riserva Uno",
+    "Vintage": 2015,
+    "Bottle Size mL": 750
+   },
+   "now": {
+    "Producer": "Castello Finto",
+    "Wine": "Riserva Uno",
+    "Vintage": 2015,
+    "Bottle Size mL": 750
+   },
+   "outcome": "attach",
+   "why": "identical"
+  },
+  {
+   "collection": "wine",
+   "then": {
+    "Producer": "Castello Finto",
+    "Wine": "Riserva Uno",
+    "Vintage": 2015,
+    "Bottle Size mL": 750
+   },
+   "now": {
+    "Producer": "Castello Finto",
+    "Wine": "Riserva Uno",
+    "Vintage": 2016,
+    "Bottle Size mL": 750
+   },
+   "outcome": "withheld",
+   "why": "different vintage"
+  },
+  {
+   "collection": "wine",
+   "then": {
+    "Producer": "Castello Finto",
+    "Wine": "Riserva Uno",
+    "Vintage": 2015,
+    "Bottle Size mL": 750
+   },
+   "now": {
+    "Producer": "Castello Finto",
+    "Wine": "Riserva Uno",
+    "Vintage": 2015,
+    "Bottle Size mL": "1.5 L"
+   },
+   "outcome": "withheld",
+   "why": "magnum"
+  },
+  {
+   "collection": "wine",
+   "then": {
+    "Producer": "Castello Finto",
+    "Wine": "Riserva Uno",
+    "Vintage": 2015,
+    "Bottle Size mL": 750
+   },
+   "now": {
+    "Producer": "Castello Finto",
+    "Wine": "Riserva Uno",
+    "Vintage": 2015,
+    "Bottle Size mL": "75 cl"
+   },
+   "outcome": "attach",
+   "why": "same volume written differently"
+  },
+  {
+   "collection": "wine",
+   "then": {
+    "Producer": "Castello Finto",
+    "Wine": "Riserva Uno",
+    "Vintage": null,
+    "Bottle Size mL": 750
+   },
+   "now": {
+    "Producer": "Castello Finto",
+    "Wine": "Riserva Uno",
+    "Vintage": 2015,
+    "Bottle Size mL": 750
+   },
+   "outcome": "attach",
+   "why": "blank filled in"
+  },
+  {
+   "collection": "wine",
+   "then": {
+    "Producer": "Castello Finto",
+    "Wine": "Riserva Uno",
+    "Vintage": 2015,
+    "Bottle Size mL": 750
+   },
+   "now": {
+    "Producer": "Castello Finto",
+    "Wine": "Riserva Uno",
+    "Vintage": null,
+    "Bottle Size mL": 750
+   },
+   "outcome": "withheld",
+   "why": "recorded detail now blank"
+  },
+  {
+   "collection": "wine",
+   "then": {
+    "Producer": "Castello Finto",
+    "Wine": "Riserva Uno",
+    "Vintage": "Unknown",
+    "Bottle Size mL": 750
+   },
+   "now": {
+    "Producer": "Castello Finto",
+    "Wine": "Riserva Uno",
+    "Vintage": 2015,
+    "Bottle Size mL": 750
+   },
+   "outcome": "attach",
+   "why": "\"Unknown\" is a placeholder, so this completes the record"
+  },
+  {
+   "collection": "wine",
+   "then": {
+    "Producer": "Castello Finto",
+    "Wine": "Riserva Uno",
+    "Vintage": 2015,
+    "Bottle Size mL": 750
+   },
+   "now": {
+    "Producer": "Castello Finto",
+    "Wine": "Riserva Uno",
+    "Vintage": "Not recorded",
+    "Bottle Size mL": 750
+   },
+   "outcome": "withheld",
+   "why": "recorded detail replaced by a placeholder"
+  },
+  {
+   "collection": "liquor",
+   "then": {
+    "Brand": "Glen Fabricated",
+    "Product": "Private Stock",
+    "Size mL": 750,
+    "Age Statement": "12 Year",
+    "Release or Edition": null,
+    "Distillation Year": null,
+    "Bottling Year": null,
+    "Batch Number": "Batch 1-23",
+    "Cask Number": null,
+    "Collector Set": null,
+    "Bottles per Set": null
+   },
+   "now": {
+    "Brand": "Glen Fabricated",
+    "Product": "Private Stock",
+    "Size mL": 750,
+    "Age Statement": "12 Year",
+    "Release or Edition": null,
+    "Distillation Year": null,
+    "Bottling Year": null,
+    "Batch Number": "1-23",
+    "Cask Number": null,
+    "Collector Set": null,
+    "Bottles per Set": null
+   },
+   "outcome": "attach",
+   "why": "label written or not"
+  },
+  {
+   "collection": "liquor",
+   "then": {
+    "Brand": "Glen Fabricated",
+    "Product": "Private Stock",
+    "Size mL": 750,
+    "Age Statement": "12 Year",
+    "Release or Edition": null,
+    "Distillation Year": null,
+    "Bottling Year": null,
+    "Batch Number": "Batch 1-23",
+    "Cask Number": null,
+    "Collector Set": null,
+    "Bottles per Set": null
+   },
+   "now": {
+    "Brand": "Glen Fabricated",
+    "Product": "Private Stock",
+    "Size mL": 750,
+    "Age Statement": "12 Year",
+    "Release or Edition": null,
+    "Distillation Year": null,
+    "Bottling Year": null,
+    "Batch Number": "Batch 12-3",
+    "Cask Number": null,
+    "Collector Set": null,
+    "Bottles per Set": null
+   },
+   "outcome": "withheld",
+   "why": "another batch"
+  },
+  {
+   "collection": "liquor",
+   "then": {
+    "Brand": "Glen Fabricated",
+    "Product": "Private Stock",
+    "Size mL": 750,
+    "Age Statement": "12 Year",
+    "Release or Edition": null,
+    "Distillation Year": null,
+    "Bottling Year": null,
+    "Batch Number": "Batch 1-23",
+    "Cask Number": null,
+    "Collector Set": null,
+    "Bottles per Set": null
+   },
+   "now": {
+    "Brand": "Glen Fabricated",
+    "Product": "Private Stock",
+    "Size mL": 750,
+    "Age Statement": "NAS",
+    "Release or Edition": null,
+    "Distillation Year": null,
+    "Bottling Year": null,
+    "Batch Number": "Batch 1-23",
+    "Cask Number": null,
+    "Collector Set": null,
+    "Bottles per Set": null
+   },
+   "outcome": "withheld",
+   "why": "age statement dropped"
+  },
+  {
+   "collection": "liquor",
+   "then": {
+    "Brand": "Glen Fabricated",
+    "Product": "Private Stock",
+    "Size mL": 750,
+    "Age Statement": "12 Year",
+    "Release or Edition": null,
+    "Distillation Year": null,
+    "Bottling Year": null,
+    "Batch Number": "Batch 1-23",
+    "Cask Number": null,
+    "Collector Set": null,
+    "Bottles per Set": null
+   },
+   "now": {
+    "Brand": "Glen Fabricated",
+    "Product": "Private Stock",
+    "Size mL": 750,
+    "Age Statement": "12 Year",
+    "Release or Edition": null,
+    "Distillation Year": null,
+    "Bottling Year": null,
+    "Batch Number": "Batch 1-23",
+    "Cask Number": null,
+    "Collector Set": "Yes",
+    "Bottles per Set": null
+   },
+   "outcome": "withheld",
+   "why": "single bottle became a set"
+  },
+  {
+   "collection": "liquor",
+   "then": {
+    "Brand": "Glen Fabricated",
+    "Product": "Private Stock",
+    "Size mL": 750,
+    "Age Statement": "12 Year",
+    "Release or Edition": null,
+    "Distillation Year": null,
+    "Bottling Year": null,
+    "Batch Number": "Batch 1-23",
+    "Cask Number": null,
+    "Collector Set": null,
+    "Bottles per Set": null
+   },
+   "now": {
+    "Brand": "Glen Fabricated",
+    "Product": "Private Stock",
+    "Size mL": 750,
+    "Age Statement": "12 Year",
+    "Release or Edition": null,
+    "Distillation Year": null,
+    "Bottling Year": null,
+    "Batch Number": "Batch 1-23",
+    "Cask Number": null,
+    "Collector Set": "No",
+    "Bottles per Set": null
+   },
+   "outcome": "attach",
+   "why": "blank and No mean the same"
+  },
+  {
+   "collection": "liquor",
+   "then": {
+    "Brand": "Glen Fabricated",
+    "Product": "Private Stock",
+    "Size mL": 750,
+    "Age Statement": "Not recorded",
+    "Release or Edition": null,
+    "Distillation Year": null,
+    "Bottling Year": null,
+    "Batch Number": "Batch 1-23",
+    "Cask Number": null,
+    "Collector Set": null,
+    "Bottles per Set": null
+   },
+   "now": {
+    "Brand": "Glen Fabricated",
+    "Product": "Private Stock",
+    "Size mL": 750,
+    "Age Statement": "12 Year",
+    "Release or Edition": null,
+    "Distillation Year": null,
+    "Bottling Year": null,
+    "Batch Number": "Batch 1-23",
+    "Cask Number": null,
+    "Collector Set": null,
+    "Bottles per Set": null
+   },
+   "outcome": "attach",
+   "why": "placeholder filled in"
+  },
+  {
+   "collection": "cigars",
+   "then": {
+    "Brand": "Casa Ejemplo",
+    "Cigar": "Reserva",
+    "Vitola": "Toro",
+    "Size": "6⅛ × 52",
+    "Length in": 6.125,
+    "Ring Gauge": 52,
+    "Wrapper": "Habano"
+   },
+   "now": {
+    "Brand": "Casa Ejemplo",
+    "Cigar": "Reserva",
+    "Vitola": "Toro",
+    "Size": "6⅛ x 52",
+    "Length in": 6.125,
+    "Ring Gauge": 52,
+    "Wrapper": "Habano"
+   },
+   "outcome": "attach",
+   "why": "reported example inside a whole record"
+  },
+  {
+   "collection": "cigars",
+   "then": {
+    "Brand": "Casa Ejemplo",
+    "Cigar": "Reserva",
+    "Vitola": "Toro",
+    "Size": "6⅛ × 52",
+    "Length in": 6.125,
+    "Ring Gauge": 52,
+    "Wrapper": "Habano"
+   },
+   "now": {
+    "Brand": "Casa Ejemplo",
+    "Cigar": "Reserva",
+    "Vitola": "Toro",
+    "Size": "6 1/8 x 52",
+    "Length in": "6⅛",
+    "Ring Gauge": 52,
+    "Wrapper": "Habano"
+   },
+   "outcome": "attach",
+   "why": "fractions written three ways"
+  },
+  {
+   "collection": "cigars",
+   "then": {
+    "Brand": "Casa Ejemplo",
+    "Cigar": "Reserva",
+    "Vitola": "Toro",
+    "Size": "6⅛ × 52",
+    "Length in": 6.125,
+    "Ring Gauge": 52,
+    "Wrapper": "Habano"
+   },
+   "now": {
+    "Brand": "Casa Ejemplo",
+    "Cigar": "Reserva",
+    "Vitola": "Toro",
+    "Size": "618 x 52",
+    "Length in": 6.125,
+    "Ring Gauge": 52,
+    "Wrapper": "Habano"
+   },
+   "outcome": "withheld",
+   "why": "not a fraction"
+  },
+  {
+   "collection": "cigars",
+   "then": {
+    "Brand": "Casa Ejemplo",
+    "Cigar": "Reserva",
+    "Vitola": "Toro",
+    "Size": "6⅛ × 52",
+    "Length in": 6.125,
+    "Ring Gauge": 52,
+    "Wrapper": "Habano"
+   },
+   "now": {
+    "Brand": "Casa Ejemplo",
+    "Cigar": "Reserva",
+    "Vitola": "Toro",
+    "Size": "6⅛ × 52",
+    "Length in": 6.125,
+    "Ring Gauge": 52,
+    "Wrapper": "Maduro"
+   },
+   "outcome": "withheld",
+   "why": "another wrapper"
+  },
+  {
+   "collection": "cigars",
+   "then": {
+    "Brand": "Casa Ejemplo",
+    "Cigar": "Reserva",
+    "Vitola": "Toro",
+    "Size": "6⅛ × 52",
+    "Length in": 6.125,
+    "Ring Gauge": 52,
+    "Wrapper": "Habano"
+   },
+   "now": {
+    "Brand": "Casa Ejemplo",
+    "Cigar": "Reserva",
+    "Vitola": "Toros",
+    "Size": "6⅛ × 52",
+    "Length in": 6.125,
+    "Ring Gauge": 52,
+    "Wrapper": "Habano"
+   },
+   "outcome": "withheld",
+   "why": "another vitola name"
+  },
+  {
+   "collection": "cigars",
+   "then": {
+    "Brand": "Casa Ejemplo",
+    "Cigar": "Reserva",
+    "Vitola": "Toro",
+    "Size": "6⅛ × 52",
+    "Length in": 6.125,
+    "Ring Gauge": 52,
+    "Wrapper": "Not specified"
+   },
+   "now": {
+    "Brand": "Casa Ejemplo",
+    "Cigar": "Reserva",
+    "Vitola": "Toro",
+    "Size": "6⅛ × 52",
+    "Length in": 6.125,
+    "Ring Gauge": 52,
+    "Wrapper": "Habano"
+   },
+   "outcome": "attach",
+   "why": "placeholder filled in"
+  }
+ ]
+}

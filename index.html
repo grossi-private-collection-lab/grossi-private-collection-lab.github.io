@@ -21,18 +21,25 @@
 <header class="top">
   <div class="banner">TEST TOOL · NOT YOUR COLLECTION</div>
   <h1><img src="icons/icon.svg" alt="" width="34" height="34"> Grossi Lab</h1>
-  <p class="sub">Proof-of-concept tests for photograph backup. Uses invented images only. Nothing here touches the real Grossi app or its data, and nothing is sent anywhere.</p>
+  <p class="sub">Proof-of-concept tests for photograph backup and import. Uses invented images only. Nothing here touches the real Grossi app or its data, and nothing is sent anywhere.</p>
   <div id="status" class="status" aria-live="polite">Starting…</div>
 </header>
 <main id="app"></main>
 <div id="busy" class="busy" hidden><div class="busy-box"><div id="busy-title">Working…</div><div class="bar"><div id="busy-bar"></div></div><div id="busy-note" class="note"></div><button id="busy-cancel" class="btn ghost" hidden>Stop</button></div></div>
+<div id="viewer" class="viewer" hidden><img alt="The whole photograph"><span>Tap to close</span></div>
 <footer class="foot">Grossi Lab build <span id="build"></span> · <span id="mode"></span></footer>
 <script src="js/util.js"></script>
+<script src="js/identity.js"></script>
+<script src="js/versions.js"></script>
 <script src="js/db.js"></script>
 <script src="js/zip.js"></script>
 <script src="js/archive.js"></script>
 <script src="js/synth.js"></script>
+<script src="js/library.js"></script>
 <script src="js/imaging.js"></script>
+<script src="js/importer.js"></script>
+<script src="js/synthpkg.js"></script>
+<script src="js/frames.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

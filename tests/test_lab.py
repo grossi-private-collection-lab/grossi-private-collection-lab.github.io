@@ -32,7 +32,10 @@ class Checks:
 
 
 class Server:
-    def __init__(self, folder, port): self.folder, self.port = folder, port
+    def __init__(self, folder):
+        import socket
+        self.folder = folder
+        with socket.socket() as k: k.bind(('127.0.0.1', 0)); self.port = k.getsockname()[1]      # a free port, so a server left by an earlier run can never answer instead
     def __enter__(self):
         self.p = subprocess.Popen([sys.executable, '-m', 'http.server', str(self.port), '--bind', '127.0.0.1'], cwd=self.folder, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(0.8)
         return 'http://127.0.0.1:%d/' % self.port
@@ -79,10 +82,10 @@ BIG_PNG = """async (dim) => {
 }"""
 
 
-def chrome_run(C, sizes, keep):
+def chrome_run(C, sizes, keep, packages=None, import_sizes=()):
     from playwright.sync_api import sync_playwright
     work = pathlib.Path(tempfile.mkdtemp(prefix='lab-test-')); site = work / 'site'; shutil.copytree(ROOT, site, ignore=shutil.ignore_patterns('tests', '__pycache__', '.git'))
-    with Server(site, 8821) as url, sync_playwright() as p:
+    with Server(site) as url, sync_playwright() as p:
         # a real profile on disk, so the browser offers real storage space (a private window offers very little)
         ctx = p.chromium.launch_persistent_context(str(work / 'profile'), executable_path=CHROME, args=['--no-sandbox'], viewport={'width': 390, 'height': 844}, accept_downloads=True); b = ctx
         pg = ctx.pages[0] if ctx.pages else ctx.new_page(); errs = []; reqs = []
@@ -91,6 +94,7 @@ def chrome_run(C, sizes, keep):
 
         C.group('The lab opens and is clearly separate from the real app')
         pg.goto(url); C.check('The lab starts', ready(pg))
+        C.check('The files being tested are the files in this folder', pg.evaluate("Promise.all(['js/util.js', 'js/db.js', 'js/app.js', 'js/archive.js', 'js/importer.js'].map(f => fetch(f, { cache: 'no-store' }).then(r => r.arrayBuffer()).then(b => LAB.util.sha256(b))))") == [__import__('hashlib').sha256((ROOT / f).read_bytes()).hexdigest() for f in ('js/util.js', 'js/db.js', 'js/app.js', 'js/archive.js', 'js/importer.js')])
         C.check('Named Grossi Lab', pg.title() == 'Grossi Lab' and 'Grossi Lab' in pg.inner_text('h1'))
         C.check('Shows a "test tool, not your collection" banner', 'NOT YOUR COLLECTION' in pg.inner_text('.banner'))
         man = pg.evaluate("fetch('manifest.webmanifest').then(r => r.json())")
@@ -132,7 +136,7 @@ def chrome_run(C, sizes, keep):
         rows = list(csv.DictReader(io.StringIO(z.read('index.csv').decode('utf-8'))))
         C.check('The product-to-photograph list opens as a spreadsheet and matches the index', len(rows) == len(ix['photos']) and {r['file'] for r in rows} == {p['file'] for p in ix['photos']} and all(r['product_id'] for r in rows))
         C.check('Format and version are declared', ix['format'] == 'grossi-photo-archive' and ix['formatVersion'] == 1 and ix['minimumReaderVersion'] == 1)
-        C.check('Order, primary flag, state, revision and identity snapshot are in the index', all(k in ix['photos'][0] for k in ('order', 'primary', 'state', 'rev', 'identityAtCapture', 'photoId', 'edit')))
+        C.check('Order, primary flag, state, version, Fit or Fill and identity snapshot are in the index', all(k in ix['photos'][0] for k in ('order', 'primary', 'state', 'rev', 'identityAtCapture', 'photoId', 'edit', 'display', 'versionId', 'stateHash', 'ancestors')))
         C.check('Withheld, unmatched, archived and removed photographs are all included', {'withheld', 'unmatched', 'archived', 'removed'} <= {p['state'] for p in ix['photos']}, sorted({p['state'] for p in ix['photos']}))
         C.check('Each is filed in its own folder', all(p['file'].startswith({'unmatched': 'unmatched/', 'archived': 'archived/', 'removed': 'removed/'}.get(p['state'], 'photos/')) for p in ix['photos']))
         C.check('Edited photographs carry their pre-edit image', any(p['preEdit'] for p in ix['photos']) and all(p['preEdit']['file'] in names and p['preEdit']['file'].startswith('pre-edit/') for p in ix['photos'] if p['preEdit']))
@@ -211,18 +215,20 @@ def chrome_run(C, sizes, keep):
         r = last(pg, 'T70'); C.check('After a simulated eight-day gap with data intact, it reports that storage survived', r['outcome'] == 'pass' and 'days unopened' in r['title'], r)
         C.note('Persistence', 'The eight-day gap above is simulated by the test. The real seven-day check on the iPhone is still pending.')
 
+        new_checks(C, p, work, url, pg, packages); pg.evaluate('LAB.steps.generate(10)')
+
         C.group('Offline support and updates')
         until(pg, "navigator.serviceWorker.ready.then(() => true)", timeout=20000); time.sleep(1.0)
         cached = pg.evaluate("caches.keys().then(async ks => [ks, (await (await caches.open(ks[0])).keys()).length])")
-        C.check('The lab keeps its own offline cache', len(cached[0]) == 1 and cached[0][0].startswith('grossi-lab-') and cached[1] == 17, cached)
+        C.check('The lab keeps its own offline cache', len(cached[0]) == 1 and cached[0][0].startswith('grossi-lab-') and cached[1] == 23, cached)
         code = pg.evaluate("LAB.archive.fingerprint().then(f => f.code)"); ctx.set_offline(True); pg.reload(); ok = ready(pg)
         C.check('Opens with no connection, with its data', ok and pg.evaluate("LAB.archive.fingerprint().then(f => f.code)") == code); ctx.set_offline(False)
-        for f in ('sw.js', 'js/util.js'): (site / f).write_text((site / f).read_text().replace("'4A.1.0'", "'4A.1.1'"))
+        for f in ('sw.js', 'js/util.js'): (site / f).write_text((site / f).read_text().replace("'4A.2.0'", "'4A.2.1'"))
         pg.reload(); ready(pg)
         try: pg.evaluate("LAB.steps.update()")
         except Exception: pass
-        time.sleep(3); ready(pg); until(pg, "LAB.BUILD === '4A.1.1'", 20000)
-        r = last(pg, 'T80'); C.check('After an app update the stored library is unchanged', pg.evaluate('LAB.BUILD') == '4A.1.1' and r and r['outcome'] == 'pass', r)
+        time.sleep(3); ready(pg); until(pg, "LAB.BUILD === '4A.2.1'", 20000)
+        r = last(pg, 'T80'); C.check('After an app update the stored library is unchanged', pg.evaluate('LAB.BUILD') == '4A.2.1' and r and r['outcome'] == 'pass', r)
         outside = [u for u in reqs if not u.startswith(url) and not u.startswith('blob:') and not u.startswith('data:')]
         C.check('No request went to any other site', not outside, outside[:3])
 
@@ -251,15 +257,127 @@ def chrome_run(C, sizes, keep):
             C.check('Erased and restored: library identical', pg.evaluate("LAB.archive.fingerprint().then(f => f.code)") == code and pg.evaluate("LAB.archive.integrity(false).then(r => r.ok)"))
             C.note('Timings', 'store %.0f s, verify %.0f s, restore %.0f s, %d photographs' % (gen, ver, time.time() - t, st['photographs']))
             big.unlink()
+        for mb in import_sizes:
+            C.group('Photograph package of about %d MB in desktop Chrome (not an iPhone result)' % mb); pg.evaluate('LAB.db.eraseAll()'); pg.evaluate("mb => LAB.synthpkg.sized(mb).then(f => { LAB.state.pkgFile = f; })", mb)
+            with pg.expect_download(timeout=600000) as dl: pg.evaluate("LAB.steps['pkg-download']()")
+            big = work / 'pkg.zip'; dl.value.save_as(big); pg.evaluate('() => { LAB.state.pkgFile = null; }'); n = len([r for r in results(pg) if r['test'] == 'T91']); t = time.time(); pg.set_input_files('#pkg-file', str(big)); until(pg, "LAB.state.results.filter(r => r.test === 'T91').length > %d" % n, 900000); a = time.time() - t; r = last(pg, 'T91'); t = time.time(); ok = pg.evaluate("LAB.steps['pkg-import']()"); b2 = time.time() - t
+            C.check('%.0f MB package with %s pictures read, previewed and imported' % (big.stat().st_size / MB, r['details'].get('entries')), ok and pg.evaluate("LAB.db.count('photos')") == r['details'].get('entries'), last(pg, 'T92')['details']); C.note('Timings', 'read and preview %.0f s, import %.0f s' % (a, b2)); big.unlink()
         b.close()
     if not keep: shutil.rmtree(work, ignore_errors=True)
+
+
+BANDS = """async (dim) => { const c = document.createElement('canvas'); c.width = dim[0]; c.height = dim[1]; const g = c.getContext('2d');
+  for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) { g.fillStyle = 'rgb(' + (30 + x * 28) + ',' + (30 + y * 28) + ',200)'; g.fillRect(Math.floor(x * dim[0] / 8), Math.floor(y * dim[1] / 8), Math.ceil(dim[0] / 8), Math.ceil(dim[1] / 8)); }
+  const h = document.createElement('div'); h.id = 'probe'; h.style.position = 'absolute'; h.style.left = '0'; h.style.top = '0'; h.style.zIndex = '99'; h.style.width = '390px'; document.body.prepend(h); LAB.frames.render(h, c.toDataURL('image/png'), dim[2], { mode: dim[3], position: [dim[4], dim[5]] });
+  await Promise.all([...h.querySelectorAll('img')].map((i) => i.decode())); }"""
+
+
+def frames_match(pg, w, h, collection, mode, px, py):
+    """Compare real pixels on the screen with the arithmetic used for the preview's figures and by the package checker."""
+    import io
+    from PIL import Image
+    pg.evaluate('() => { const e = document.getElementById("probe"); if (e) e.remove(); scrollTo(0, 0); }'); pg.evaluate(BANDS, [w, h, collection, mode, px, py]); worst = 0
+    for where, sel in (('list', '.in-list'), ('detail', '.in-detail')):
+        box = pg.evaluate("s => { const r = document.querySelector('#probe ' + s + ' img').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }", sel)
+        want = pg.evaluate("a => LAB.frames.size(a[0], a[1])", [where, collection]); p = pg.evaluate("a => LAB.frames.place(a[0], a[1], a[2], a[3], { mode: a[4], position: [a[5], a[6]] })", [w, h, want[0], want[1], mode, px, py])
+        if [round(box[2]), round(box[3])] != want: return False, 'frame is %s, expected %s' % (box[2:], want)
+        im = Image.open(io.BytesIO(pg.screenshot(clip=dict(x=box[0], y=box[1], width=box[2], height=box[3])))).convert('RGB'); k = im.width / box[2]
+        for fx in range(8, want[0] - 8, 5):
+            for fy in range(12, want[1] - 12, 5):
+                ux, uy = (fx + 0.5 - p['x']) / p['width'], (fy + 0.5 - p['y']) / p['height']; r, g, b = im.getpixel((int((fx + 0.5) * k), int((fy + 0.5) * k)))
+                if not (0 < ux < 1 and 0 < uy < 1):
+                    if b > 150 and min(abs(ux), abs(ux - 1), abs(uy), abs(uy - 1)) * min(p['width'], p['height']) > 1.5: return False, 'picture drawn where the frame should be empty'
+                    continue
+                cx, cy = ux * 8, uy * 8
+                if min(cx % 1, 1 - cx % 1) * p['width'] / 8 < 1.5 or min(cy % 1, 1 - cy % 1) * p['height'] / 8 < 1.5: continue      # too near a boundary between two squares to judge
+                worst = max(worst, abs(r - (30 + int(cx) * 28)), abs(g - (30 + int(cy) * 28)))
+    pg.evaluate('() => document.getElementById("probe").remove()'); return worst <= 6, 'largest colour difference %d' % worst
+
+
+def new_checks(C, p, work, url, pg, packages):
+    """Identity rules, Fit or Fill, package import and two-device conflicts."""
+    V = json.loads((ROOT / 'tests/identity-comparison-vectors.json').read_text())
+    C.group('Identity comparison: the lab gives the agreed answer to every shared example')
+    bad = pg.evaluate("""V => V.values.filter(x => LAB.identity.sameValue(x.field, x.a, x.b) !== x.same).concat(V.names.filter(x => { const r = LAB.identity.compareName(x.a, x.b); return (r === 'same' || r === 'spelling' ? r : 'different') !== x.expect; }), V.products.filter(x => LAB.identity.compare(x.collection, x.then, x.now).outcome !== x.outcome))""", V)
+    C.check('All %d shared examples (sizes, vintages, volumes, batches, releases, names, whole products)' % sum(len(V[k]) for k in ('values', 'names', 'products')), not bad, bad[:3])
+    C.check('6⅛ × 52 and 6⅛ x 52 are the same size', pg.evaluate("LAB.identity.sameValue('Size', '6⅛ × 52', '6⅛ x 52')")); C.check('Batch 1-23 and Batch 12-3 are different', not pg.evaluate("LAB.identity.sameValue('Batch Number', 'Batch 1-23', 'Batch 12-3')") and pg.evaluate("LAB.identity.compareName('Batch 1-23', 'Batch 12-3')") not in ('same', 'spelling'))
+
+    C.group('Fit or Fill: what is on the screen is exactly what is calculated')
+    fctx = p.chromium.launch_persistent_context(str(work / 'frames'), executable_path=CHROME, args=['--no-sandbox'], viewport={'width': 390, 'height': 844}); fp = fctx.pages[0]; fp.goto(url); ready(fp)      # its own browser: taking pictures slows the encoder for the rest of a session
+    for w, h, col, name in ((2048, 1536, 'cigars', 'landscape group of cigars'), (1536, 2048, 'cigars', 'portrait cigar'), (1280, 2048, 'wine', 'bottle'), (2048, 1365, 'liquor', 'box')):
+        for mode, px, py in (('fit', .5, .5), ('fill', .5, .5), ('fill', 0, 1), ('fit', .2, .9)):
+            ok, d = frames_match(fp, w, h, col, mode, px, py); C.check('%s, %s at %g, %g: list and detail frames match pixel by pixel' % (name, mode, px, py), ok, d)
+    fctx.close()
+    C.check('Fit never cuts anything off, whatever the shape', pg.evaluate("[[4000,500],[500,4000],[2048,1536],[1280,2048],[1,1]].every(d => ['wine','liquor','cigars'].every(c => ['list','listSmall','detail','detailSmall'].every(w => LAB.frames.place(d[0], d[1], ...LAB.frames.size(w, c), { mode: 'fit', position: [0.3, 0.9] }).whole)))"))
+    pg.evaluate('LAB.steps.fill()'); pg.click('.pv-viewer'); C.check('The full-screen viewer shows the whole photograph even when Fill is chosen', pg.evaluate("getComputedStyle(document.querySelector('#viewer img')).objectFit") == 'contain' and pg.is_visible('#viewer')); pg.click('#viewer'); pg.evaluate('LAB.steps.fit()')
+
+    pg.evaluate('LAB.db.eraseAll()')
+    for step, group in (('display-check', 'Fit or Fill and position survive a new workbook, backup, erase, restore and a database upgrade'), ('import-checks', 'Photograph package import (the same checks the phone runs)'), ('conflict-checks', 'The same photograph changed on two devices (both played on one, as the phone runs it)')):
+        C.group(group); n = len(results(pg)); ok = pg.evaluate("s => LAB.steps[s]()", step)
+        for r in results(pg)[n:]:
+            if r['outcome'] in ('pass', 'fail'): C.check(r['test'] + ' ' + r['title'], r['outcome'] == 'pass', r['details'])
+        C.check('All of them together', ok)
+
+    C.group('Database connections')
+    ok = pg.evaluate("""async () => { LAB.db.close(); const c = await Promise.all([1, 2, 3, 4].map(() => LAB.db.open())); const r = await LAB.db.simulateUpgrade(); return c.every(x => x === c[0]) && r.to === r.from + 1; }""")
+    C.check('Several parts opening the database at once share one connection, and a later upgrade is not blocked', ok)
+
+    C.group('A browser that never answers')
+    ok = pg.evaluate("""async () => { const real = HTMLCanvasElement.prototype.toBlob, U = LAB.util, lim = U.ENCODE_LIMIT, was = U.encodeFallbacks; U.encodeDirect = false; U.ENCODE_LIMIT = 150; HTMLCanvasElement.prototype.toBlob = function () {}; try { await LAB.db.eraseAll(); const f = await LAB.synthpkg.trial(null, 'lab-silent'), R = await LAB.importer.read(f), d = await LAB.importer.apply(R, await LAB.importer.plan(R)), i = await LAB.archive.integrity(true); return d.added === 19 && i.ok && U.encodeFallbacks > was; } finally { HTMLCanvasElement.prototype.toBlob = real; U.ENCODE_LIMIT = lim; U.encodeDirect = false; await LAB.db.eraseAll(); } }""")
+    C.check('An import completes even when the image encoder never replies (another way of encoding is used)', ok)
+
+    C.group('Package import through the real file picker, including a real interruption')
+    count = lambda t: len([r for r in results(pg) if r['test'] == t])
+    pg.select_option('#pkg-size', 'trial'); pg.evaluate("LAB.steps['pkg-make']()")
+    with pg.expect_download() as dl: pg.evaluate("LAB.steps['pkg-download']()")
+    pk = work / 'trial.zip'; dl.value.save_as(pk); n = count('T91'); pg.set_input_files('#pkg-file', str(pk)); until(pg, "LAB.state.results.filter(r => r.test === 'T91').length > %d" % n)
+    C.check('Choosing a package shows the preview and changes nothing', pg.is_visible('#pkg-go') and 'To be added and shown' in pg.inner_text('#pkg-preview') and pg.evaluate("LAB.db.count('photos')") == 0)
+    pg.click('#pkg-go'); until(pg, "LAB.state.results.some(r => r.test === 'T92' && r.title === 'Import')"); C.check('Confirming imports it', last(pg, 'T92')['outcome'] == 'pass' and pg.evaluate("LAB.db.count('photos')") == 19, last(pg, 'T92')['details'])
+    pg.evaluate('LAB.db.eraseAll()'); pg.select_option('#pkg-size', '50'); pg.evaluate("LAB.steps['pkg-make']()")
+    with pg.expect_download() as dl: pg.evaluate("LAB.steps['pkg-download']()")
+    pk50 = work / 'p50.zip'; dl.value.save_as(pk50); n = count('T91'); pg.set_input_files('#pkg-file', str(pk50)); until(pg, "LAB.state.results.filter(r => r.test === 'T91').length > %d" % n, 120000); entries = last(pg, 'T91')['details']['entries']
+    pg.evaluate("() => { LAB.steps['pkg-import'](); }"); until(pg, "LAB.db.count('photos').then(n => n >= 5)"); pg.reload(); ready(pg); part = pg.evaluate("LAB.db.count('photos')")
+    C.check('The page was really closed part-way (%d of %d stored)' % (part, entries), 0 < part < entries); C.check('The next launch says an import was interrupted, and what was stored is intact', last(pg, 'T61') is not None and pg.evaluate('LAB.archive.integrity(true).then(r => r.ok)'))
+    n = count('T91'); pg.set_input_files('#pkg-file', str(pk50)); until(pg, "LAB.state.results.filter(r => r.test === 'T91').length > %d" % n, 120000); pg.evaluate("LAB.steps['pkg-import']()"); c1 = pg.evaluate("LAB.archive.fingerprint().then(f => f.code)"); n1 = pg.evaluate("LAB.db.count('photos')")
+    pg.evaluate('LAB.db.eraseAll()'); n = count('T91'); pg.set_input_files('#pkg-file', str(pk50)); until(pg, "LAB.state.results.filter(r => r.test === 'T91').length > %d" % n, 120000); pg.evaluate("LAB.steps['pkg-import']()")
+    C.check('Importing the same package again finishes it, exactly as if it had never stopped', n1 == entries and c1 == pg.evaluate("LAB.archive.fingerprint().then(f => f.code)"), [n1, entries])
+    pg.evaluate('LAB.db.eraseAll()')
+
+    if packages and (packages / 'expected.json').exists():
+        C.group('The lab and the Python checker give the same outcome for the same packages'); exp = json.loads((packages / 'expected.json').read_text()); wrong = []
+        pg.evaluate("() => { const i = document.createElement('input'); i.type = 'file'; i.id = 'any'; document.body.append(i); }")
+        for name, want in exp.items():
+            pg.set_input_files('#any', str(packages / (name + '.zip')))
+            got = pg.evaluate("""async () => { const R = await LAB.importer.read(document.getElementById('any').files[0]); if (R.fatal.length) return { refused: true, entries: [] }; const pl = await LAB.importer.plan(R), o = R.entries.map(() => 'not imported'); for (const a of pl.actions) o[a.n - 1] = a.do === 'attach' ? 'attach' : a.do; return { refused: false, entries: o }; }""")
+            if got['refused'] != want['refused'] or [('unmatched' if x == 'skip-here' else x) for x in got['entries']] != want['entries']: wrong.append((name, [(i + 1, g, w) for i, (g, w) in enumerate(zip(got['entries'], want['entries'])) if g != w] or (got['refused'], want['refused'])))
+        C.check('%d packages, sound and broken: refused, shown, held, unmatched or not imported alike' % len(exp), not wrong, wrong[:4])
+
+    C.group('Two separate installations exchanging real backup files')
+    other = p.chromium.launch_persistent_context(str(work / 'mac'), executable_path=CHROME, args=['--no-sandbox'], accept_downloads=True); mac = other.pages[0]; mac.on('dialog', lambda d: d.accept()); mac.goto(url); ready(mac)
+    def save(page, name):
+        page.evaluate("LAB.steps.prepare('blob', 0)")
+        with page.expect_download() as dl: page.evaluate('LAB.steps.download()')
+        f = work / name; dl.value.save_as(f); return str(f)
+    def feed(page, control, f, test):
+        n = len([r for r in results(page) if r['test'] == test]); page.set_input_files(control, f); until(page, "LAB.state.results.filter(r => r.test === '%s').length > %d" % (test, n), 120000); return last(page, test)
+    code = lambda page: page.evaluate("LAB.archive.fingerprint().then(f => f.code)")
+    pg.evaluate('LAB.steps.generate(8)'); feed(mac, '#restore-files', save(pg, 'phone1.zip'), 'T41'); C.check('The second installation starts with an identical library', code(mac) == code(pg))
+    pid = pg.evaluate("LAB.db.all('photos').then(a => a.filter(r => r.state === 'attached')[0].photoId)"); pg.evaluate("id => LAB.library.setDisplay(id, 'fill', [0.1, 0.5])", pid); mac.evaluate("id => LAB.library.setDisplay(id, 'fill', [0.9, 0.5])", pid)
+    ra, rb = (x.evaluate("id => LAB.db.get('photos', id).then(r => ({ rev: r.rev, hash: r.contentHash, v: r.versionId }))", pid) for x in (pg, mac)); C.check('Both now hold the same revision number and image, with different positions', ra['rev'] == rb['rev'] and ra['hash'] == rb['hash'] and ra['v'] != rb['v'], [ra, rb])
+    f = save(pg, 'phone2.zip'); v = feed(mac, '#verify-files', f, 'T22'); C.check('Verifying the phone’s backup on the Mac does not mark the Mac’s version as backed up', v['details']['comparedWithThisDevice']['changedOnBoth'] == 1 and not mac.evaluate("id => LAB.db.get('photos', id).then(r => LAB.archive.covered(r))", pid), v['details'])
+    feed(mac, '#restore-files', f, 'T41'); C.check('Restoring it lists the conflict, leaves the Mac’s version alone and shows both for a decision', mac.evaluate("id => LAB.db.get('photos', id).then(r => r.versionId)", pid) == rb['v'] and mac.locator('.conflict').count() == 1 and 'Fit or Fill and position' in mac.inner_text('.conflict'))
+    mac.click('.conflict [data-choice="other"]'); until(mac, "LAB.db.all('conflicts').then(c => c.every(x => x.status === 'decided'))"); C.check('Choosing the other version applies it', mac.evaluate("id => LAB.db.get('photos', id).then(r => r.display.position[0])", pid) == 0.1)
+    only = mac.evaluate("id => LAB.db.all('photos').then(a => a.filter(r => r.state === 'attached' && r.photoId !== id)[0].photoId)", pid); mac.evaluate("id => LAB.library.setDisplay(id, 'fill', [0.25, 0.75])", only)
+    f = save(mac, 'mac2.zip'); r = feed(pg, '#restore-files', f, 'T41'); C.check('A photograph changed only on the Mac is brought over, after asking', pg.evaluate("id => LAB.db.get('photos', id).then(r => r.display.position[1])", only) == 0.75 and code(pg) == code(mac)); C.check('The phone is not asked again', pg.evaluate("LAB.db.count('conflicts')") == 0 and not r['details'].get('changedOnBothKeptForReview'), r['details'])
+    pg.evaluate("LAB.steps['change-one']()"); mac.evaluate("LAB.steps['change-one']()"); feed(mac, '#restore-files', save(pg, 'phone3.zip'), 'T41'); C.check('The button for the real two-device test produces one conflict to decide', mac.evaluate("LAB.db.all('conflicts').then(c => c.filter(x => x.status === 'open').length)") == 1)
+    other.close(); pg.evaluate('LAB.db.eraseAll()')
 
 
 def webkit_run(C):
     from selenium import webdriver
     from selenium.webdriver.webkitgtk.options import Options
     from selenium.webdriver.webkitgtk.service import Service
-    with Server(ROOT, 8822) as url:
+    with Server(ROOT) as url:
         o = Options(); o.add_argument('--automation')
         d = webdriver.WebKitGTK(options=o, service=Service('/usr/bin/WebKitWebDriver')); d.set_script_timeout(600)
         try:
@@ -281,6 +399,11 @@ def webkit_run(C):
                 if r['test'] in ('T10', 'T20', 'T23', 'T25', 'T30', 'T31', 'T32', 'T40', 'T42', 'T43', 'T44'):
                     if r['outcome'] == 'info': C.note(r['test'] + ' ' + r['title'], r['details'])
                     else: C.check(r['test'] + ' ' + r['title'], r['outcome'] == 'pass', r['details'])
+            for step in ('display-check', 'import-checks', 'conflict-checks'):
+                d.execute_script('LAB.__n = LAB.state.results.length'); run('LAB.db.eraseAll()', 60); ok = run("LAB.steps['%s']()" % step, 300); C.check('%s: all pass' % step, ok is True, ok)
+                for r in d.execute_script('return LAB.state.results.slice(LAB.__n)'):
+                    if r['outcome'] in ('pass', 'fail'): C.check(r['test'] + ' ' + r['title'], r['outcome'] == 'pass', r['details'])
+            V = json.loads((ROOT / 'tests/identity-comparison-vectors.json').read_text()); bad = d.execute_script("const V = arguments[0]; return V.values.filter(x => LAB.identity.sameValue(x.field, x.a, x.b) !== x.same).concat(V.names.filter(x => { const r = LAB.identity.compareName(x.a, x.b); return (r === 'same' || r === 'spelling' ? r : 'different') !== x.expect; }), V.products.filter(x => LAB.identity.compare(x.collection, x.then, x.now).outcome !== x.outcome))", V); C.check('Identity comparison: every shared example gives the agreed answer', not bad, bad[:3])
             C.note('How image files are kept in this browser', d.execute_script('return LAB.db.storeAs + (LAB.db.fellBack ? " — files refused: " + LAB.db.fellBack : "")'))
             e = run('(' + EXIF_JPEG + ')()', 60)
             C.check('Camera data and location removed from a processed picture', e.get('inputHasGps') and e.get('report', {}).get('locationRemoved'), e)
@@ -290,10 +413,10 @@ def webkit_run(C):
 
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(); ap.add_argument('--sizes', default='100'); ap.add_argument('--webkit', action='store_true'); ap.add_argument('--keep', action='store_true'); ap.add_argument('--json'); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument('--sizes', default='100'); ap.add_argument('--webkit', action='store_true'); ap.add_argument('--keep', action='store_true'); ap.add_argument('--json'); ap.add_argument('--packages', help='folder of test packages written by the checker tests'); ap.add_argument('--import-sizes', default=''); a = ap.parse_args()
     C = Checks()
     if a.webkit: webkit_run(C)
-    else: chrome_run(C, [int(x) for x in a.sizes.split(',') if x.strip()], a.keep)
+    else: chrome_run(C, [int(x) for x in a.sizes.split(',') if x.strip()], a.keep, pathlib.Path(a.packages) if a.packages else None, [int(x) for x in a.import_sizes.split(',') if x.strip()])
     ok = C.summary()
     if a.json: pathlib.Path(a.json).write_text(json.dumps(C.rows, indent=1))
     sys.exit(0 if ok else 1)

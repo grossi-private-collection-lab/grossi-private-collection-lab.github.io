@@ -51,7 +51,7 @@
       if (p + 46 > cd.byteLength || cd.getUint32(p, true) !== 0x02014b50) throw new Error('The archive directory is damaged');
       const method = cd.getUint16(p + 10, true), crc = cd.getUint32(p + 16, true), csize = cd.getUint32(p + 20, true), usize = cd.getUint32(p + 24, true), nl = cd.getUint16(p + 28, true), el = cd.getUint16(p + 30, true), ml = cd.getUint16(p + 32, true), offset = cd.getUint32(p + 42, true);
       const name = U.dec(new Uint8Array(cd.buffer, cd.byteOffset + p + 46, nl));
-      if (!name.endsWith('/') && !name.startsWith('__MACOSX/')) entries.set(name, { name, method, crc, csize, usize, offset });
+      if (!name.endsWith('/') && !name.startsWith('__MACOSX/')) entries.set(name, { name, method, crc, csize, usize, offset, encrypted: !!(cd.getUint16(p + 8, true) & 1) });
       p += 46 + nl + el + ml;
     }
     return { file, entries, comment, count };

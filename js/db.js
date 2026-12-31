@@ -1,15 +1,18 @@
 /* Grossi Lab: device database. The layout follows the proposed "database version 2" of the real app so the test exercises it.
-   Stores: kv, identities, photos (records), photoData (image files), backups, oplog. */
+   Stores: kv, identities, photos (records), photoData (image files), backups, oplog, imports, conflicts. */
 (function () {
   'use strict';
-  const LAB = window.LAB, NAME = 'grossi-lab';
+  const LAB = window.LAB, NAME = 'grossi-lab', V = LAB.versions;
   const D = (LAB.db = { name: NAME, storeAs: localStorage.getItem('lab.storeAs') || 'blob', fellBack: localStorage.getItem('lab.storeWhy') || null, simulatedLimit: null, written: 0 });
-  let handle = null;
+  let handle = null, opening = null;
   const target = () => Math.max(2, Number(localStorage.getItem('lab.dbv') || 2));
 
+  D.TIMEOUT = 20000;
   D.open = () => {
     if (handle) return Promise.resolve(handle);
-    return new Promise((res, rej) => {
+    if (opening) return opening;                                       /* never two connections: a forgotten one would block a later upgrade */
+    opening = new Promise((res, rej) => {
+      let late = false; const timer = setTimeout(() => { late = true; const e = new Error(blocked ? 'The database is open in another tab' : 'The browser did not open the database'); e.name = 'TimeoutError'; rej(e); }, D.TIMEOUT); let blocked = false;
       const rq = indexedDB.open(NAME, target());
       rq.onupgradeneeded = (ev) => {
         const db = rq.result, old = ev.oldVersion;
@@ -21,6 +24,8 @@
           db.createObjectStore('photoData', { keyPath: 'photoId' });
           db.createObjectStore('backups', { keyPath: 'archiveId' });
           db.createObjectStore('oplog', { autoIncrement: true });
+          db.createObjectStore('imports', { keyPath: 'packageId' });
+          db.createObjectStore('conflicts', { keyPath: 'conflictId' });
         }
         if (old >= 2 && ev.newVersion > old) {            /* the simulated later upgrade: only ever adds */
           const nm = 'upgradeProbe' + ev.newVersion;
@@ -29,15 +34,15 @@
           if (!p.indexNames.contains('modifiedAt')) p.createIndex('modifiedAt', 'modifiedAt');
         }
       };
-      rq.onsuccess = () => { handle = rq.result; handle.onversionchange = () => { handle.close(); handle = null; }; res(handle); };
-      rq.onerror = () => rej(rq.error); rq.onblocked = () => rej(new Error('The database is open in another tab'));
-    });
+      rq.onsuccess = () => { clearTimeout(timer); const db = rq.result; if (late) { db.close(); return; } db.onversionchange = () => { db.close(); if (handle === db) handle = null; }; handle = db; res(db); };
+      rq.onerror = () => { clearTimeout(timer); rej(rq.error); }; rq.onblocked = () => { blocked = true; };            /* an earlier connection is still finishing: wait for it */
+    }).finally(() => { opening = null; });
+    return opening;
   };
   D.close = () => { if (handle) { handle.close(); handle = null; } };
   D.version = async () => (await D.open()).version;
   /** Run fn(tx) in one transaction; resolves with fn's value once the transaction has committed.
       A watchdog ends the wait if the browser never answers: some browsers have been seen to neither finish nor fail a write. */
-  D.TIMEOUT = 20000;
   D.tx = async (stores, mode, fn, limit) => {
     const db = await D.open();
     return new Promise((res, rej) => {
@@ -78,6 +83,7 @@
 
   /** Save one photograph (record + files) in a single transaction: either all of it is stored or none. */
   D.savePhoto = async (rec, files) => {
+    if (!rec.versionId) V.first(rec);
     const size = (files.image ? files.image.size || files.image.byteLength : 0) + (files.original ? files.original.size || files.original.byteLength : 0) + (files.thumb ? files.thumb.size || files.thumb.byteLength : 0);
     if (D.simulatedLimit != null && D.written + size > D.simulatedLimit) { const e = new Error('Simulated: the device has no space left'); e.name = 'QuotaExceededError'; e.simulated = true; throw e; }
     await D.checkMode();
@@ -91,13 +97,22 @@
     D.written += size;
   };
   D.photoFile = async (photoId, which) => { const d = await D.get('photoData', photoId); if (!d || !d[which || 'image']) return null; return LAB.util.asBlob(d[which || 'image'], 'image/jpeg'); };
-  /** Change a photograph's record; every change raises its revision so backups know it is newer. */
-  D.updatePhoto = (photoId, change) => D.tx(['photos'], 'readwrite', (tx) => {
-    const st = tx.objectStore('photos'), g = st.get(photoId);
-    g.onsuccess = () => { const r = g.result; if (!r) return; Object.assign(r, change); r.rev = (r.rev || 1) + 1; r.modifiedAt = LAB.util.now(); st.put(r); };
+  /** Change photographs' records in one transaction: [[photoId, change], ...]. change is an object or a function that edits the record.
+      Every real change makes a new version that remembers the one before it. */
+  D.updatePhotos = (list) => D.tx(['photos'], 'readwrite', (tx) => {
+    const st = tx.objectStore('photos');
+    for (const [photoId, change] of list) { const g = st.get(photoId); g.onsuccess = () => { const r = g.result; if (!r || r.deleted) return; if (typeof change === 'function') change(r); else Object.assign(r, change); const v = r.versionId; V.next(r); if (r.versionId !== v) r.modifiedAt = LAB.util.now(); st.put(r); }; }
   });
+  D.updatePhoto = (photoId, change) => D.updatePhotos([[photoId, change]]);
+  D.updateIdentity = (key, change) => D.tx(['identities'], 'readwrite', (tx) => { const st = tx.objectStore('identities'), g = st.get(key); g.onsuccess = () => { const r = g.result; if (!r) return; Object.assign(r, change); V.next(r); st.put(r); }; });
+  /** Give a photograph a new image (an edit): record and files change together or not at all. */
+  D.replaceImage = async (photoId, image, thumb, change) => {
+    await D.checkMode(); const U = LAB.util, buf = new Uint8Array(await image.arrayBuffer()), hash = await U.sha256(buf.buffer), keep = async (b) => (D.storeAs === 'buffer' ? b.arrayBuffer() : b), img = await keep(image), th = thumb ? await keep(thumb) : null;
+    await D.tx(['photos', 'photoData'], 'readwrite', (tx) => { const ps = tx.objectStore('photos'), ds = tx.objectStore('photoData'), g = ps.get(photoId), h = ds.get(photoId); let r = null;
+      g.onsuccess = () => { r = g.result; }; h.onsuccess = () => { const d = h.result; if (!r || !d) return; Object.assign(r, { contentHash: hash, crc32: U.crc32(buf), bytes: buf.length }, change || {}); V.next(r); r.modifiedAt = U.now(); d.image = img; if (th) d.thumb = th; ps.put(r); ds.put(d); }; });
+  };
   D.eraseAll = async () => {
-    await D.tx(['kv', 'identities', 'photos', 'photoData', 'backups', 'oplog'], 'readwrite', (tx) => { for (const s of ['identities', 'photos', 'photoData', 'backups', 'oplog']) tx.objectStore(s).clear(); for (const k of ['ledgerRev', 'ledgerProtectedRev', 'persistMarker', 'restoreProgress', 'lastExport', 'lastVerified']) tx.objectStore('kv').delete(k); });
+    await D.tx(['kv', 'identities', 'photos', 'photoData', 'backups', 'oplog', 'imports', 'conflicts'], 'readwrite', (tx) => { for (const s of ['identities', 'photos', 'photoData', 'backups', 'oplog', 'imports', 'conflicts']) tx.objectStore(s).clear(); for (const k of ['ledgerProtected', 'workbook', 'persistMarker', 'restoreProgress', 'lastExport', 'lastVerified']) tx.objectStore('kv').delete(k); });
     D.written = 0;
   };
   /** Open the database one version higher, the way a later release would, adding to it without touching what is there. */

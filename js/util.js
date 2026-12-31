@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const LAB = (window.LAB = window.LAB || {});
-  LAB.BUILD = '4A.1.0';
+  LAB.BUILD = '4A.2.0';
 
   const CRC = new Uint32Array(256);
   for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; CRC[n] = c >>> 0; }
@@ -11,6 +11,22 @@
   U.crc32 = (bytes, prev) => { let c = (prev === undefined ? 0 : prev) ^ 0xffffffff; for (let i = 0; i < bytes.length; i++) c = CRC[(c ^ bytes[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
   U.hex = (buf) => { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i++) s += b[i].toString(16).padStart(2, '0'); return s; };
   U.sha256 = async (data) => U.hex(await crypto.subtle.digest('SHA-256', data instanceof Blob ? await data.arrayBuffer() : data));
+  /** SHA-256 of a short text, computed at once (needed inside a database transaction, which cannot wait for the browser's own). */
+  const K = (() => { const k = [], prime = (n) => { for (let i = 2; i * i <= n; i++) if (n % i === 0) return false; return true; }; for (let n = 2; k.length < 64; n++) if (prime(n)) { const r = Math.cbrt(n); k.push(((r - Math.floor(r)) * 4294967296) | 0); } return k; })();
+  U.sha256text = (text) => {
+    const m = new TextEncoder().encode(text), len = m.length, w = new Int32Array(64), b = new Uint8Array(((len + 72) >> 6) << 6), dv = new DataView(b.buffer); b.set(m); b[len] = 0x80; dv.setUint32(b.length - 8, Math.floor(len / 536870912)); dv.setUint32(b.length - 4, (len << 3) >>> 0);
+    let h = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19].map((x) => x | 0); const rr = (x, n) => (x >>> n) | (x << (32 - n));
+    for (let o = 0; o < b.length; o += 64) {
+      for (let i = 0; i < 16; i++) w[i] = dv.getInt32(o + i * 4);
+      for (let i = 16; i < 64; i++) { const x = w[i - 15], y = w[i - 2]; w[i] = (w[i - 16] + (rr(x, 7) ^ rr(x, 18) ^ (x >>> 3)) + w[i - 7] + (rr(y, 17) ^ rr(y, 19) ^ (y >>> 10))) | 0; }
+      let [a, c, d, e, f, g, i2, j] = h;
+      for (let i = 0; i < 64; i++) { const t1 = (j + (rr(f, 6) ^ rr(f, 11) ^ rr(f, 25)) + ((f & g) ^ (~f & i2)) + K[i] + w[i]) | 0, t2 = ((rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & c) ^ (a & d) ^ (c & d))) | 0; j = i2; i2 = g; g = f; f = (e + t1) | 0; e = d; d = c; c = a; a = (t1 + t2) | 0; }
+      h = [h[0] + a, h[1] + c, h[2] + d, h[3] + e, h[4] + f, h[5] + g, h[6] + i2, h[7] + j].map((x) => x | 0);
+    }
+    return h.map((x) => (x >>> 0).toString(16).padStart(8, '0')).join('');
+  };
+  /** The same facts always give the same text: keys sorted, absent values left out. */
+  U.canonical = (v) => (Array.isArray(v) ? '[' + v.map((x) => U.canonical(x === undefined ? null : x)).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => JSON.stringify(k) + ':' + U.canonical(v[k])).join(',') + '}' : JSON.stringify(v === undefined ? null : v));
   U.enc = (s) => new TextEncoder().encode(s);
   U.dec = (b) => new TextDecoder().decode(b);
   U.uuid = () => (crypto.randomUUID ? crypto.randomUUID() : ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)));
@@ -22,7 +38,16 @@
   /** Small repeatable random number generator (so a synthetic library has the same shape every time). */
   U.rng = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   U.randomBytes = (n) => { const out = new Uint8Array(n); for (let i = 0; i < n; i += 65536) crypto.getRandomValues(out.subarray(i, Math.min(n, i + 65536))); return out; };
-  U.toBlob = (canvas, type, q) => new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('The image could not be encoded'))), type, q));
+  /** Wait for a promise, but not for ever. Some browsers have been seen to leave a request unanswered. */
+  U.within = (promise, ms, what) => new Promise((res, rej) => { const t = setTimeout(() => { const e = new Error('The browser did not answer within ' + ms / 1000 + ' seconds: ' + what); e.name = 'TimeoutError'; rej(e); }, ms); promise.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); }); });
+  U.ENCODE_LIMIT = 4000; U.encodeFallbacks = 0; U.encodeDirect = false;
+  /** Encode a canvas. If the browser's background encoder never answers, encode directly instead, and keep doing so until the lab is next opened. */
+  U.toBlob = async (canvas, type, q) => {
+    try { if (U.encodeDirect) throw Object.assign(new Error('direct'), { name: 'TimeoutError' }); return await U.within(new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('The image could not be encoded'))), type, q)), U.ENCODE_LIMIT, 'encoding a picture'); }
+    catch (e) { if (e.name !== 'TimeoutError') throw e; U.encodeDirect = true; U.encodeFallbacks++; const s = atob(canvas.toDataURL(type, q).split(',')[1]), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); if (!b.length) throw new Error('The image could not be encoded'); return new Blob([b], { type }); }
+  };
+  /** A small copy for lists; null if it cannot be made (the photograph itself is unaffected). */
+  U.thumb = async (blob) => { try { const b = await U.within(createImageBitmap(blob), 8000, 'opening a picture'), s = Math.min(1, 320 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(b.width * s)); c.height = Math.max(1, Math.round(b.height * s)); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); if (b.close) b.close(); return await U.toBlob(c, 'image/jpeg', 0.7); } catch (e) { return null; } };
   U.asBlob = (v, type) => (v instanceof Blob ? v : new Blob([v], { type: type || 'application/octet-stream' }));
   U.stamp = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + p(d.getMinutes()); };
 })();
