@@ -42,6 +42,7 @@ pip install playwright selenium pillow
 python3 tests/test_lab.py                        # Chrome, with a 100 MB library
 python3 tests/test_lab.py --sizes 100,250,500,1000 --import-sizes 100,250,490
 xvfb-run -a python3 tests/test_lab.py --webkit   # WebKit engine on a computer
+xvfb-run -a python3 tests/test_webkit_window.py  # WebKit engine, ordinary window that keeps picture files as an iPhone does
 ```
 
 These run on a computer. They are not iPhone or Mac results and are never reported as such.

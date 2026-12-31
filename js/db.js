@@ -81,6 +81,11 @@
   D.kv = { get: (k) => D.get('kv', k), set: (k, v) => D.put('kv', v, k) };
   D.log = (entry) => D.put('oplog', Object.assign({ at: LAB.util.now() }, entry));
 
+  /** What is actually stored: always one complete, independent copy of the picture's bytes. Some versions of Safari's engine store
+      the whole source file where a picture was made from parts (slices) of another file: the size still looks right but the content
+      is wrong once the page has let go of the original. A fresh copy has no parts, so it cannot be affected. */
+  D.whole = async (b) => { if (!b) return b; const bytes = b instanceof Blob ? await b.arrayBuffer() : b; return D.storeAs === 'buffer' ? bytes : new Blob([bytes], { type: (b instanceof Blob && b.type) || 'image/jpeg' }); };
+
   /** Save one photograph (record + files) in a single transaction: either all of it is stored or none. */
   D.savePhoto = async (rec, files) => {
     if (!rec.versionId) V.first(rec);
@@ -88,7 +93,7 @@
     if (D.simulatedLimit != null && D.written + size > D.simulatedLimit) { const e = new Error('Simulated: the device has no space left'); e.name = 'QuotaExceededError'; e.simulated = true; throw e; }
     await D.checkMode();
     const write = async (limit) => { const data = { photoId: rec.photoId };
-      for (const k of ['image', 'original', 'thumb']) if (files[k]) data[k] = D.storeAs === 'buffer' && files[k] instanceof Blob ? await files[k].arrayBuffer() : files[k];
+      for (const k of ['image', 'original', 'thumb']) if (files[k]) data[k] = await D.whole(files[k]);
       await D.tx(['photos', 'photoData'], 'readwrite', (tx) => { tx.objectStore('photos').put(rec); tx.objectStore('photoData').put(data); }, limit); };
     try { await write(); }
     catch (e) {   /* some browser modes cannot keep image files as files inside the database; keep their bytes instead */
@@ -107,9 +112,19 @@
   D.updateIdentity = (key, change) => D.tx(['identities'], 'readwrite', (tx) => { const st = tx.objectStore('identities'), g = st.get(key); g.onsuccess = () => { const r = g.result; if (!r) return; Object.assign(r, change); V.next(r); st.put(r); }; });
   /** Give a photograph a new image (an edit): record and files change together or not at all. */
   D.replaceImage = async (photoId, image, thumb, change) => {
-    await D.checkMode(); const U = LAB.util, buf = new Uint8Array(await image.arrayBuffer()), hash = await U.sha256(buf.buffer), keep = async (b) => (D.storeAs === 'buffer' ? b.arrayBuffer() : b), img = await keep(image), th = thumb ? await keep(thumb) : null;
+    await D.checkMode(); const U = LAB.util, buf = new Uint8Array(await image.arrayBuffer()), hash = await U.sha256(buf.buffer), img = await D.whole(image), th = thumb ? await D.whole(thumb) : null, was = await D.get('photoData', photoId), orig = was && was.original ? await D.whole(was.original) : null, oldThumb = was && was.thumb ? await D.whole(was.thumb) : null;
     await D.tx(['photos', 'photoData'], 'readwrite', (tx) => { const ps = tx.objectStore('photos'), ds = tx.objectStore('photoData'), g = ps.get(photoId), h = ds.get(photoId); let r = null;
-      g.onsuccess = () => { r = g.result; }; h.onsuccess = () => { const d = h.result; if (!r || !d) return; Object.assign(r, { contentHash: hash, crc32: U.crc32(buf), bytes: buf.length }, change || {}); V.next(r); r.modifiedAt = U.now(); d.image = img; if (th) d.thumb = th; ps.put(r); ds.put(d); }; });
+      g.onsuccess = () => { r = g.result; }; h.onsuccess = () => { const d = h.result; if (!r || !d) return; Object.assign(r, { contentHash: hash, crc32: U.crc32(buf), bytes: buf.length }, change || {}); V.next(r); r.modifiedAt = U.now(); d.image = img; if (orig) d.original = orig; if (th || oldThumb) d.thumb = th || oldThumb; ps.put(r); ds.put(d); }; });
+  };
+  /** Does this device have the "slices" fault? One launch stores three letters cut from ten, in a small separate database; a later
+      launch reads them back. Resolves with null (nothing to report yet), or { affected, stored, cameBack }. */
+  D.sliceProbe = async () => {
+    const db = await new Promise((res, rej) => { const o = indexedDB.open(NAME + '-slice-check', 1); o.onupgradeneeded = () => o.result.createObjectStore('p'); o.onsuccess = () => res(o.result); o.onerror = () => rej(o.error); });
+    try {
+      const v = await rq(db.transaction('p').objectStore('p').get('slice'));
+      if (v) { const text = await v.text(); return { affected: text !== 'abc', stored: 'abc', cameBack: text, sizeReported: v.size }; }
+      await new Promise((res, rej) => { const tx = db.transaction('p', 'readwrite'); tx.objectStore('p').put(new Blob(['abcdefghij']).slice(0, 3), 'slice'); tx.oncomplete = res; tx.onabort = () => rej(tx.error); }); return null;
+    } finally { db.close(); }
   };
   D.eraseAll = async () => {
     await D.tx(['kv', 'identities', 'photos', 'photoData', 'backups', 'oplog', 'imports', 'conflicts'], 'readwrite', (tx) => { for (const s of ['identities', 'photos', 'photoData', 'backups', 'oplog', 'imports', 'conflicts']) tx.objectStore(s).clear(); for (const k of ['ledgerProtected', 'workbook', 'persistMarker', 'restoreProgress', 'lastExport', 'lastVerified']) tx.objectStore('kv').delete(k); });

@@ -224,7 +224,7 @@
   };
   A.conflictId = (photoId, versionId) => U.sha256text(photoId + '|' + versionId).slice(0, 24);
   const jpeg = (b) => new Blob([b], { type: 'image/jpeg' });
-  const keepFile = async (b) => (b && D.storeAs === 'buffer' ? U.asBlob(b).arrayBuffer() : b);
+  const keepFile = (b) => D.whole(b);
   /** Restore by merging. Adds what is missing. Never overwrites, reactivates or deletes anything here.
       A photograph changed on both sides is kept in both versions and listed for the person to decide.
       dryRun = report only. applyNewer = also bring over photographs that are only newer in the archive (the person asked for it). */
@@ -284,13 +284,13 @@
     const c = await D.get('conflicts', conflictId); if (!c || c.status !== 'open') return null; const decided = Object.assign({}, c, { status: 'decided', choice, decidedAt: U.now() }); delete decided.image; delete decided.original;
     if (c.kind === 'identity') { const h = await D.get('identities', c.key), r = Object.assign({}, choice === 'other' ? c.other : h); V.merge(r, h, c.other); await D.tx(['identities', 'conflicts'], 'readwrite', (tx) => { tx.objectStore('identities').put(r); tx.objectStore('conflicts').put(decided); }); return r; }
     const d = await D.get('photos', c.photoId), data = await D.get('photoData', c.photoId), o = c.other; let rec, files = data, extra = null;
-    if (choice === 'other' && c.kind === 'deleted-there') { rec = Object.assign({}, d, { state: 'removed', removedAt: U.now(), primary: false }); }                   /* a deletion elsewhere goes to Recently Removed here, never straight to nothing */
-    else if (choice === 'other') { rec = Object.assign({}, o); files = { photoId: c.photoId, image: c.image || data.image }; if (o.original) files.original = c.original || data.original; const th = await thumbOf(U.asBlob(files.image)); if (th) files.thumb = await keepFile(th); }
-    else rec = Object.assign({}, d);
+    if (choice === 'other' && c.kind === 'deleted-there') { rec = Object.assign({}, d, { state: 'removed', removedAt: U.now(), primary: false }); files = null; }                   /* a deletion elsewhere goes to Recently Removed here, never straight to nothing */
+    else if (choice === 'other') { rec = Object.assign({}, o); files = { photoId: c.photoId, image: await keepFile(c.image || data.image) }; if (o.original) files.original = await keepFile(c.original || data.original); const th = await thumbOf(U.asBlob(files.image)); if (th) files.thumb = await keepFile(th); }
+    else { rec = Object.assign({}, d); files = null; }                                                    /* the stored files are already right: leave them alone */
     V.merge(rec, d, o); rec.modifiedAt = U.now(); delete rec.protectedVersion; delete rec.arrived;
     if (choice === 'both' && !o.deleted && !d.deleted) {
       const order = 1 + Math.max(0, ...live(await D.all('photos')).filter((r) => r.productKey === o.productKey).map((r) => r.order || 0)), img = c.image || data.image;
-      const n = Object.assign({}, o, { photoId: U.uuid(), order, primary: false, note: o.note || 'Kept from two versions', addedAt: U.now(), modifiedAt: U.now(), rev: 1 }); delete n.restoredFrom; V.first(n); extra = [n, { photoId: n.photoId, image: img, original: o.original ? c.original || data.original : undefined, thumb: await keepFile(await thumbOf(U.asBlob(img))) }];
+      const n = Object.assign({}, o, { photoId: U.uuid(), order, primary: false, note: o.note || 'Kept from two versions', addedAt: U.now(), modifiedAt: U.now(), rev: 1 }); delete n.restoredFrom; V.first(n); extra = [n, { photoId: n.photoId, image: await keepFile(img), original: o.original ? await keepFile(c.original || data.original) : undefined, thumb: await keepFile(await thumbOf(U.asBlob(img))) }];
       if (!extra[1].original) delete extra[1].original; if (!extra[1].thumb) delete extra[1].thumb; }
     await D.tx(['photos', 'photoData', 'conflicts'], 'readwrite', (tx) => { tx.objectStore('photos').put(rec); if (files && !rec.deleted) tx.objectStore('photoData').put(files); if (extra) { tx.objectStore('photos').put(extra[0]); tx.objectStore('photoData').put(extra[1]); } tx.objectStore('conflicts').put(decided); });
     return rec;
