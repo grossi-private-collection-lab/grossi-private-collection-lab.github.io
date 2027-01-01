@@ -54,7 +54,7 @@
       (s.conflicts ? ' · <span class="warn">' + s.conflicts + ' changed on two devices, to decide</span>' : '') + ' · library code <span class="code" id="fp">' + fp.code + '</span><br>' +
       (s.awaitingBackup || s.ledgerAwaitingBackup ? '<span class="warn" id="awaiting">' + s.awaitingBackup + ' awaiting a verified backup' + (s.ledgerAwaitingBackup ? ' (plus identity records)' : '') + '</span>' : '<span id="awaiting">Everything is covered by a verified backup</span>') +
       ' · last verified: ' + (s.lastVerified ? s.lastVerified.at.slice(0, 16).replace('T', ' ') : 'never') + '<br>' +
-      'Device storage: ' + U.bytes(est.usage) + ' used of ' + U.bytes(est.quota) + (D.simulatedLimit != null ? ' · <span class="warn">simulated limit active</span>' : '');
+      'Browser’s own storage figure: ' + U.bytes(est.usage) + ' of ' + U.bytes(est.quota) + ' (not exact; use Check storage in step 1)' + (D.simulatedLimit != null ? ' · <span class="warn">simulated limit active</span>' : '');
     const nt = await D.kv.get('notice'), box = $('#notice'); box.hidden = !nt;
     if (nt) box.textContent = 'The last step (' + (STEP_NAMES[nt.name] || nt.name) + ') did not finish, because the lab was closed. Nothing is damaged: the ' + s.photographs + ' photographs here are complete. ' + (/^restore/.test(nt.name) ? 'Restore the same backup again to add the rest.' : 'Run the same step again to finish it.');
     await renderConflicts(); return s;
@@ -66,7 +66,7 @@
   const pick = (id, label, attrs) => '<label class="pick"><input type="file" id="' + id + '" ' + attrs + '><span>' + label + '</span></label>';
   const render = () => {
     $('#app').innerHTML =
-      card(1, 'This device', '<p>Reads what this browser supports and how much storage it reports.</p><div class="row">' + btn('probe', 'Check this device') + btn('persist', 'Ask to keep storage', 'ghost') + '</div>') +
+      card(1, 'This device', '<p>Reads what this browser supports and how much storage it reports.</p><div class="row">' + btn('probe', 'Check this device') + btn('storage', 'Check storage') + btn('persist', 'Ask to keep storage', 'ghost') + '</div>') +
       card(2, 'Quick automatic checks', '<p>Runs the whole cycle on a small invented library (about 20 MB): store, archive, self-check, detect damage, restore, and the simulated failure cases. Takes a minute or two. Start with an empty lab.</p><div class="row">' + btn('quick', 'Run the quick checks') + '</div>') +
       card(3, 'Test library', '<p>Fills this device with invented photographs. Each run adds until the library reaches the chosen size.</p><div class="row"><select id="size"><option value="100">100 MB</option><option value="250">250 MB</option><option value="500">500 MB</option><option value="1000">1 GB</option><option value="20">20 MB (small)</option></select>' + btn('generate', 'Fill to this size') + '</div><div class="row">' + btn('scan', 'Check stored files', 'ghost') + btn('deepscan', 'Check every checksum', 'ghost') + btn('meta', 'Make changes that do not alter any image', 'ghost') + '</div><div class="row">' + btn('erase', 'Erase all lab data', 'danger') + '</div>') +
       card(4, 'Prepare a backup', '<p>Builds a full archive and reads it back to check it. Preparing is not saving: the archive is only a backup after step 5 and step 6.</p><div class="row"><select id="strategy"><option value="blob">Method A: join stored files (default)</option><option value="opfs-worker">Method B: write to private storage in the background</option><option value="opfs-stream">Method C: stream to private storage</option><option value="memory">Method D: build in memory</option></select><select id="volume"><option value="0">One file</option><option value="52428800">Volumes of 50 MB</option><option value="104857600">Volumes of 100 MB</option><option value="209715200">Volumes of 200 MB</option><option value="524288000">Volumes of 500 MB</option></select></div><div class="row">' + btn('prepare', 'Prepare the archive') + '</div>') +
@@ -92,6 +92,12 @@
   /* ---------- steps ---------- */
   const steps = {};
   steps.probe = async () => { const e = await probe(); await say(1, 'T01', 'Device check', 'info', e); };
+  /** Measured sizes next to the browser's own figure. Files the browser failed to remove cannot be seen from inside any web page. */
+  steps.storage = async () => {
+    const r = await op('storage', 'Measuring what is stored…', () => D.measure()); if (!r.ok) return say(1, 'T04', 'Storage check', 'fail', { error: r.error.message }, r.ms);
+    const m = r.out, e = await probe(), total = m.pictures + m.thumbnails + m.otherVersions + (m.temporaryArchives || 0) + (m.appFiles || 0), b = (n) => (n == null ? 'could not be read' : U.bytes(n));
+    await say(1, 'T04', 'Storage check', 'info', { photographs: m.photographs, pictures: b(m.pictures), thumbnails: b(m.thumbnails), otherVersionsToDecide: b(m.otherVersions), temporaryArchives: b(m.temporaryArchives) + ' in ' + m.temporaryArchiveFiles + ' file(s)', labAppFiles: b(m.appFiles), measuredTotal: b(total), browserFigure: b(e.usage), databases: m.databases, lastEraseGaveSpaceBack: D.spaceReturned, note: 'Measured total is what the lab can read. The browser figure can include space already freed, and on Safari leaves out the picture files.' }, r.ms); return m;
+  };
   steps.persist = async () => { if (!navigator.storage || !navigator.storage.persisted) return say(1, 'T02', 'Ask the system to keep storage', 'info', { note: 'Not offered by this browser' }); const before = await navigator.storage.persisted(), granted = navigator.storage.persist ? await navigator.storage.persist() : false; await say(1, 'T02', 'Ask the system to keep storage', granted ? 'pass' : 'info', { before, granted, note: granted ? 'The system will not clear this storage by itself' : 'Not granted: the system may clear storage under pressure' }); await refresh(); };
 
   steps.generate = async (mb, quiet) => {
@@ -112,7 +118,7 @@
   steps.erase = async (silent) => {
     if (silent !== true && !confirm('Erase all lab test data on this device? The library code is noted first so a restore can be compared.')) return;
     const fp = await A.fingerprint(); localStorage.setItem('lab.expect', JSON.stringify({ code: fp.code, photographs: fp.photos, at: U.now() }));
-    await D.eraseAll(); A.prepared = null; state.damaged = null; await A.clearTemp(); await say(3, 'T40a', 'Lab data erased (library code noted: ' + fp.code + ')', 'info', { photographsErased: fp.photos }); await refresh();
+    await D.eraseAll(); A.prepared = null; state.damaged = null; await A.clearTemp(); await say(3, 'T40a', 'Lab data erased (library code noted: ' + fp.code + ')', D.spaceReturned ? 'info' : 'fail', D.spaceReturned ? { photographsErased: fp.photos, spaceGivenBack: true } : { photographsErased: fp.photos, spaceGivenBack: false, because: D.spaceWhy }); await refresh();
   };
 
   steps.prepare = async (strategy, volumeBytes) => {
@@ -391,7 +397,7 @@
 
   /* ---------- launch ---------- */
   const launch = async () => {
-    $('#build').textContent = LAB.BUILD; render();
+    $('#build').textContent = LAB.BUILD; render(); await D.recover();
     state.results = (await D.kv.get('results')) || []; renderResults();
     const e = await probe(); $('#mode').textContent = e.standalone ? 'installed' : 'in a browser tab (install it for valid results)';
     const cut = await D.kv.get('op');

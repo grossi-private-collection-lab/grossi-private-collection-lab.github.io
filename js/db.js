@@ -133,9 +133,39 @@
       await new Promise((res, rej) => { const tx = db.transaction('p', 'readwrite'); tx.objectStore('p').put(new Blob(['abcdefghij']).slice(0, 3), 'slice'); tx.oncomplete = res; tx.onabort = () => rej(tx.error); }); return null;
     } finally { db.close(); }
   };
+  /** Erase everything except the results list, and give the space back.
+      Safari's engine does not remove the picture files when a store is emptied with clear(): they stay on the device, unseen and not
+      counted. Its database file also never gets smaller. Deleting the whole database removes both. What must survive is first put
+      aside in localStorage, so closing the lab half-way loses nothing (see D.recover). */
+  const ERASED_KEYS = ['ledgerProtected', 'workbook', 'persistMarker', 'restoreProgress', 'lastExport', 'lastVerified', 'notice'], ASIDE = 'lab.keepWhileErasing';
+  const dropDatabase = () => new Promise((res, rej) => { const stop = U.patience(D.TIMEOUT, () => { const e = new Error('The database is open in another tab, so its space could not be given back'); e.name = 'TimeoutError'; rej(e); }); const r = indexedDB.deleteDatabase(NAME); r.onsuccess = () => { stop(); res(); }; r.onerror = () => { stop(); rej(r.error || new Error('The database could not be deleted')); }; });
+  const putBack = async () => { const kept = JSON.parse(localStorage.getItem(ASIDE) || 'null'); if (!kept) return; await D.tx(['kv'], 'readwrite', (tx) => { for (const [k, v] of kept) tx.objectStore('kv').put(v, k); }); localStorage.removeItem(ASIDE); };
+  /** If the lab was closed while erasing, put the results list back. Runs at launch, before anything is read. */
+  D.recover = async () => { if (!localStorage.getItem(ASIDE)) return false; if ((await D.count('photos')) === 0 && !(await D.kv.get('results'))) await putBack(); else localStorage.removeItem(ASIDE); return true; };
+  D.spaceReturned = null;            /* did the last erase delete the whole database? */
   D.eraseAll = async () => {
-    await D.tx(['kv', 'identities', 'photos', 'photoData', 'backups', 'oplog', 'imports', 'conflicts'], 'readwrite', (tx) => { for (const s of ['identities', 'photos', 'photoData', 'backups', 'oplog', 'imports', 'conflicts']) tx.objectStore(s).clear(); for (const k of ['ledgerProtected', 'workbook', 'persistMarker', 'restoreProgress', 'lastExport', 'lastVerified', 'notice']) tx.objectStore('kv').delete(k); });
+    const h = await D.open(), tx0 = h.transaction('kv').objectStore('kv'), [keys, vals] = await Promise.all([rq(tx0.getAllKeys()), rq(tx0.getAll())]), kept = keys.map((k, n) => [k, vals[n]]).filter(([k]) => !ERASED_KEYS.includes(k));
+    try {
+      localStorage.setItem(ASIDE, JSON.stringify(kept)); D.close(); await dropDatabase(); await D.open(); await putBack(); D.spaceReturned = true;
+    } catch (e) {                    /* never leave the erase undone: empty the stores, and say that the space was not given back */
+      D.spaceWhy = String((e && e.message) || e); await D.open();      /* a delete that was only late has happened by now: then the new database is empty */
+      if ((await D.count('photos')) === 0 && !(await D.kv.get('results')) && kept.some(([k]) => k === 'results')) { await putBack(); D.spaceReturned = true; D.written = 0; return; }
+      D.spaceReturned = false;
+      await D.tx(['kv', 'identities', 'photos', 'photoData', 'backups', 'oplog', 'imports', 'conflicts'], 'readwrite', (tx) => { for (const s of ['identities', 'photos', 'photoData', 'backups', 'oplog', 'imports', 'conflicts']) tx.objectStore(s).clear(); for (const k of ERASED_KEYS) tx.objectStore('kv').delete(k); for (const [k, v] of kept) tx.objectStore('kv').put(v, k); });
+      localStorage.removeItem(ASIDE);
+    }
     D.written = 0;
+  };
+  /** What the lab itself keeps on this device, measured by reading the sizes of the stored files, not taken from the browser. */
+  D.measure = async () => {
+    const size = (b) => (b ? b.size || b.byteLength || 0 : 0), out = { photographs: 0, pictures: 0, thumbnails: 0, otherVersions: 0, temporaryArchives: 0, temporaryArchiveFiles: 0, appFiles: 0, databases: null };
+    const keys = await rq((await D.open()).transaction('photoData').objectStore('photoData').getAllKeys());
+    for (const k of keys) { const d = await D.get('photoData', k); if (!d) continue; out.photographs++; out.pictures += size(d.image) + size(d.original); out.thumbnails += size(d.thumb); }
+    for (const c of await D.all('conflicts')) out.otherVersions += size(c.image) + size(c.thumb);
+    try { const root = await navigator.storage.getDirectory(); for await (const [, h] of root.entries()) if (h.kind === 'file') { out.temporaryArchiveFiles++; out.temporaryArchives += (await h.getFile()).size; } } catch (e) { out.temporaryArchives = null; }
+    try { for (const n of await caches.keys()) { const c = await caches.open(n); for (const r of await c.keys()) { const x = await c.match(r); out.appFiles += (await x.blob()).size; } } } catch (e) { out.appFiles = null; }
+    try { out.databases = (await indexedDB.databases()).map((x) => x.name.replace(/-probe-.*/, '-probe')); } catch (e) {}
+    return out;
   };
   /** Open the database one version higher, the way a later release would, adding to it without touching what is there. */
   D.simulateUpgrade = async () => { const v = await D.version(); D.close(); localStorage.setItem('lab.dbv', String(v + 1)); await D.open(); return { from: v, to: await D.version() }; };

@@ -127,7 +127,7 @@
     }
     throw new Error('Unknown method: ' + strategy);
   };
-  A.clearTemp = async () => { try { const root = await navigator.storage.getDirectory(); for await (const [name] of root.entries()) if (name.startsWith('lab-archive-')) await root.removeEntry(name); } catch (e) {} };
+  A.clearTemp = async () => { try { const root = await navigator.storage.getDirectory(); const names = []; for await (const [name] of root.entries()) if (name.startsWith('lab-archive-')) names.push(name); /* list first: removing while listing can skip some */ for (const n of names) { try { await root.removeEntry(n); } catch (e) {} } } catch (e) {} };
 
   /** Build a full backup, read it back to check it, and keep it ready to save. It is not a backup until saved and verified. */
   A.prepare = async (opt) => {

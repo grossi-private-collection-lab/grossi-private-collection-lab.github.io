@@ -69,4 +69,18 @@ r = js("""const s = document.querySelector('.adj-stage'), b = s.getBoundingClien
 check('Adjust photo: opens, fits, two fingers zoom, one drags, turning and saving work', r.get('open') and r.get('fits') and r['a']['zoom'] > 1 and r['c']['position'] != r['a']['position'] and r['e']['turn'] == 1 and r['kept']['turn'] == 1 and abs(r['kept']['zoom'] - r['e']['zoom']) < 0.001, r)
 check('A zoomed small picture opens as the whole photograph', r.get('whole') == 'yes' and r.get('v', {}).get('turn') == 0, r)
 js('await LAB.db.eraseAll(); return 1'); check('Zoom and turn survive a new workbook, backup, erase, restore and a database upgrade', js("return await LAB.steps['display-check']()") is True)
+import os
+def disk():      # what is really on the disk, which no web page can see
+    fs = [os.path.join(r, f) for r, _, n in os.walk(base + '/data') for f in n]; return sum(os.path.getsize(f) for f in fs) / 1048576, sum(f.endswith('.blob') for f in fs)
+js('await LAB.steps.erase(true); return 1'); pause(1); d0 = disk(); js('return await LAB.steps.generate(20, true)'); d1 = disk()
+js("const h = await LAB.db.open(), t = h.transaction(['photos', 'photoData'], 'readwrite'); t.objectStore('photos').clear(); t.objectStore('photoData').clear(); await new Promise((r) => { t.oncomplete = r; }); return 1"); d2 = disk()
+check('The fault is real here: emptying a store leaves the picture files on the disk (%.1f MB stored, %.1f MB after emptying)' % (d1[0], d2[0]), d1[0] > 20 and d2[1] >= d1[1] and d2[0] > 20, [d0, d1, d2])
+js('await LAB.steps.erase(true); return 1'); pause(1); d3 = disk(); check('Erase in this build removes those leftovers too (%.1f MB, %d picture files)' % d3, d3[0] < 2 and d3[1] <= 2, d3)
+for n in range(3): js('return await LAB.steps.quick()'); js('await LAB.steps.erase(true); return 1')
+pause(1); d4 = disk(); check('Three full runs of the quick checks leave nothing behind (%.1f MB)' % d4[0], d4[0] < 2 and d4[1] <= 2, d4)
+js('return await LAB.steps.generate(20, true)'); d5 = disk(); r = js("const ps = (await LAB.db.all('photos')).filter((r) => r.state === 'attached').slice(0, 10); let b = 0; for (const p of ps) { b += p.bytes; await LAB.library.remove(p.photoId); } return { b, n: await LAB.archive.emptyRemoved() }"); d6 = disk()
+check('Deleting single photographs for good removes their files (%.1f MB)' % (d5[0] - d6[0]), r.get('n', 0) >= 10 and d5[0] - d6[0] >= r.get('b', 0) / 1048576 * 0.98, [d5, d6, r])
+r = js("const p = (await LAB.db.all('photos')).find((r) => r.state === 'attached'); for (let i = 0; i < 8; i++) await LAB.db.replaceImage(p.photoId, new Blob([new Uint8Array(1048576 + i)], { type: 'image/jpeg' })); return 1"); d7 = disk(); check('Editing one photograph eight times leaves one picture, not eight (%+.1f MB)' % (d7[0] - d6[0]), d7[0] - d6[0] < 2, [d6, d7])
+js("LAB.db.storeAs = 'buffer'; return await LAB.steps.generate(60, true)"); d8 = disk(); js("LAB.db.storeAs = 'blob'; await LAB.steps.erase(true); return 1"); pause(1); d9 = disk()
+check('A database file grown large by pictures kept as bytes is given back too (%.1f MB, then %.1f MB)' % (d8[0], d9[0]), d8[0] > 55 and d9[0] < 2, [d8, d9])
 print('\n%d of %d checks passed' % (sum(rows), len(rows))); sys.exit(0 if all(rows) else 1)

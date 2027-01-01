@@ -217,18 +217,30 @@ def chrome_run(C, sizes, keep, packages=None, import_sizes=()):
 
         new_checks(C, p, work, url, pg, packages); pg.evaluate('LAB.steps.generate(10)')
 
+        C.group('Erasing gives the space back; storage is measured')
+        r = pg.evaluate("""async () => { const D = LAB.db; await D.eraseAll(); await LAB.steps.generate(10); await D.kv.set('launchTest', 7); const n = LAB.state.results.length, was = (await D.all('photos')).reduce((t, x) => t + x.bytes + (x.original ? x.original.bytes : 0), 0), m = await LAB.steps.storage(), v = await D.version(); await LAB.steps.erase(true); const e = await D.measure();
+          return { match: m.pictures === was && was > 0, pictures: m.pictures, was, v, v2: await D.version(), results: (await D.kv.get('results')).length > n, other: await D.kv.get('launchTest'), back: D.spaceReturned, photos: e.photographs, pics: e.pictures, tmp: e.temporaryArchiveFiles, aside: localStorage.getItem('lab.keepWhileErasing') }; }""")
+        C.check('The measured size equals the sizes in the records', r['match'], r); C.check('Erase removes the whole database, keeps the results list and the version', r['back'] and r['photos'] == 0 and r['pics'] == 0 and r['tmp'] == 0 and r['results'] and r['other'] == 7 and r['v'] == r['v2'] and r['aside'] is None, r)
+        r = pg.evaluate("""async () => { const D = LAB.db, n = (await D.kv.get('results')).length, d = await D.open(), keys = ['results', 'launchTest'], kept = []; for (const k of keys) kept.push([k, await D.kv.get(k)]); localStorage.setItem('lab.keepWhileErasing', JSON.stringify(kept)); D.close(); await new Promise((res) => { const q = indexedDB.deleteDatabase('grossi-lab'); q.onsuccess = res; }); return n; }""")
+        pg.reload(); ready(pg); q = pg.evaluate("async () => ({ n: LAB.state.results.length, other: await LAB.db.kv.get('launchTest'), aside: localStorage.getItem('lab.keepWhileErasing') })"); C.check('Closed half-way through an erase: the results list comes back at the next launch', q['n'] >= r and q['other'] == 7 and q['aside'] is None, [r, q])
+        r = pg.evaluate("""async () => { const D = LAB.db; await LAB.steps.generate(10); const lim = D.TIMEOUT; D.TIMEOUT = 2000; const other = await new Promise((res) => { const q = indexedDB.open('grossi-lab'); q.onsuccess = () => res(q.result); }); setTimeout(() => other.close(), 3000); await D.eraseAll(); D.TIMEOUT = lim; return { back: D.spaceReturned, photos: await D.count('photos'), results: (await D.kv.get('results')).length }; }""")
+        C.check('If something else holds the database open for a moment, the erase still completes and keeps the results', r['back'] is True and r['photos'] == 0 and r['results'] > 0, r)
+        r = pg.evaluate("""async () => { const D = LAB.db; await LAB.steps.generate(10); const real = IDBFactory.prototype.deleteDatabase; IDBFactory.prototype.deleteDatabase = () => { throw new Error('refused'); }; try { await D.eraseAll(); } finally { IDBFactory.prototype.deleteDatabase = real; } return { back: D.spaceReturned, why: D.spaceWhy, photos: await D.count('photos'), results: (await D.kv.get('results')).length, aside: localStorage.getItem('lab.keepWhileErasing') }; }""")
+        C.check('If the database cannot be deleted, everything is still erased and the lab says the space was not given back', r['back'] is False and r['photos'] == 0 and r['results'] > 0 and r['why'] == 'refused' and r['aside'] is None, r)
+        pg.reload(); ready(pg); pg.evaluate('LAB.steps.generate(10)')
+
         C.group('Offline support and updates')
         until(pg, "navigator.serviceWorker.ready.then(() => true)", timeout=20000); time.sleep(1.0)
         cached = pg.evaluate("caches.keys().then(async ks => [ks, (await (await caches.open(ks[0])).keys()).length])")
         C.check('The lab keeps its own offline cache', len(cached[0]) == 1 and cached[0][0].startswith('grossi-lab-') and cached[1] == 24, cached)
         code = pg.evaluate("LAB.archive.fingerprint().then(f => f.code)"); ctx.set_offline(True); pg.reload(); ok = ready(pg)
         C.check('Opens with no connection, with its data', ok and pg.evaluate("LAB.archive.fingerprint().then(f => f.code)") == code); ctx.set_offline(False)
-        for f in ('sw.js', 'js/util.js'): (site / f).write_text((site / f).read_text().replace("'4A.2.4'", "'4A.2.5'"))
+        for f in ('sw.js', 'js/util.js'): (site / f).write_text((site / f).read_text().replace("'4A.2.5'", "'4A.2.6'"))
         pg.reload(); ready(pg)
         try: pg.evaluate("LAB.steps.update()")
         except Exception: pass
-        time.sleep(3); ready(pg); until(pg, "LAB.BUILD === '4A.2.5'", 20000)
-        r = last(pg, 'T80'); C.check('After an app update the stored library is unchanged', pg.evaluate('LAB.BUILD') == '4A.2.5' and r and r['outcome'] == 'pass', r)
+        time.sleep(3); ready(pg); until(pg, "LAB.BUILD === '4A.2.6'", 20000)
+        r = last(pg, 'T80'); C.check('After an app update the stored library is unchanged', pg.evaluate('LAB.BUILD') == '4A.2.6' and r and r['outcome'] == 'pass', r)
         outside = [u for u in reqs if not u.startswith(url) and not u.startswith('blob:') and not u.startswith('data:')]
         C.check('No request went to any other site', not outside, outside[:3])
 
