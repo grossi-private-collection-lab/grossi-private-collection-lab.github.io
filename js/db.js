@@ -2,7 +2,9 @@
    Stores: kv, identities, photos (records), photoData (image files), backups, oplog, imports, conflicts. */
 (function () {
   'use strict';
-  const LAB = window.LAB, NAME = 'grossi-lab', V = LAB.versions;
+  const LAB = window.LAB, NAME = 'grossi-lab', V = LAB.versions, U = LAB.util;
+  /* an earlier build could give up keeping files for good after one false alarm (a locked phone): forget that decision, and keep one that a real trial reached */
+  if (localStorage.getItem('lab.storeAs') === 'buffer' && !localStorage.getItem('lab.storeWhy')) localStorage.removeItem('lab.storeAs');
   const D = (LAB.db = { name: NAME, storeAs: localStorage.getItem('lab.storeAs') || 'blob', fellBack: localStorage.getItem('lab.storeWhy') || null, simulatedLimit: null, written: 0 });
   let handle = null, opening = null;
   const target = () => Math.max(2, Number(localStorage.getItem('lab.dbv') || 2));
@@ -12,7 +14,7 @@
     if (handle) return Promise.resolve(handle);
     if (opening) return opening;                                       /* never two connections: a forgotten one would block a later upgrade */
     opening = new Promise((res, rej) => {
-      let late = false; const timer = setTimeout(() => { late = true; const e = new Error(blocked ? 'The database is open in another tab' : 'The browser did not open the database'); e.name = 'TimeoutError'; rej(e); }, D.TIMEOUT); let blocked = false;
+      let late = false; const stop = U.patience(D.TIMEOUT, () => { late = true; const e = new Error(blocked ? 'The database is open in another tab' : 'The browser did not open the database'); e.name = 'TimeoutError'; rej(e); }); let blocked = false;
       const rq = indexedDB.open(NAME, target());
       rq.onupgradeneeded = (ev) => {
         const db = rq.result, old = ev.oldVersion;
@@ -34,26 +36,31 @@
           if (!p.indexNames.contains('modifiedAt')) p.createIndex('modifiedAt', 'modifiedAt');
         }
       };
-      rq.onsuccess = () => { clearTimeout(timer); const db = rq.result; if (late) { db.close(); return; } db.onversionchange = () => { db.close(); if (handle === db) handle = null; }; handle = db; res(db); };
-      rq.onerror = () => { clearTimeout(timer); rej(rq.error); }; rq.onblocked = () => { blocked = true; };            /* an earlier connection is still finishing: wait for it */
+      rq.onsuccess = () => { stop(); const db = rq.result; if (late) { db.close(); return; } db.onversionchange = () => { db.close(); if (handle === db) handle = null; }; db.onclose = () => { if (handle === db) handle = null; }; handle = db; res(db); };
+      rq.onerror = () => { stop(); rej(rq.error); }; rq.onblocked = () => { blocked = true; };            /* an earlier connection is still finishing: wait for it */
     }).finally(() => { opening = null; });
     return opening;
   };
   D.close = () => { if (handle) { handle.close(); handle = null; } };
   D.version = async () => (await D.open()).version;
   /** Run fn(tx) in one transaction; resolves with fn's value once the transaction has committed.
-      A watchdog ends the wait if the browser never answers: some browsers have been seen to neither finish nor fail a write. */
+      A watchdog ends the wait if the browser never answers: some browsers have been seen to neither finish nor fail a write.
+      If the phone itself cancels the write (locked, or another app in front), nothing of it is kept, so it is simply done again. */
+  D.retries = 0;
   D.tx = async (stores, mode, fn, limit) => {
+    for (let n = 0; ; n++) { try { return await once(stores, mode, fn, limit); } catch (e) { if (!e || !e.cancelledBySystem || n >= 3) throw e; D.retries++; await U.onScreen(); await U.sleep(150 * (n + 1)); } }
+  };
+  const once = async (stores, mode, fn, limit) => {
     const db = await D.open();
     return new Promise((res, rej) => {
-      const tx = db.transaction(stores, mode); let out, settled = false;
-      const timer = setTimeout(() => { if (settled) return; settled = true; const e = new Error('The browser did not finish saving within ' + Math.round((limit || D.TIMEOUT) / 1000) + ' seconds'); e.name = 'TimeoutError'; try { tx.abort(); } catch (x) {} rej(e); }, limit || D.TIMEOUT);
-      const end = (f, v) => { if (settled) return; settled = true; clearTimeout(timer); f(v); };
-      tx.oncomplete = () => end(res, out); tx.onabort = () => end(rej, tx.error || new Error('The operation was cancelled')); tx.onerror = () => {};
+      let tx; try { tx = db.transaction(stores, mode); } catch (e) { if (e && e.name === 'InvalidStateError') { if (handle === db) handle = null; e.cancelledBySystem = true; } rej(e); return; } let out, settled = false;
+      const stop = U.patience(limit || D.TIMEOUT, () => { if (settled) return; settled = true; const e = new Error('The browser did not finish saving within ' + Math.round((limit || D.TIMEOUT) / 1000) + ' seconds'); e.name = 'TimeoutError'; try { tx.abort(); } catch (x) {} rej(e); });
+      const end = (f, v) => { if (settled) return; settled = true; stop(); f(v); };
+      tx.oncomplete = () => end(res, out); tx.onabort = () => end(rej, tx.error && !/AbortError|UnknownError/.test(tx.error.name) ? tx.error : Object.assign(new Error('The phone stopped this step while it was saving. Nothing was half written; run it again to finish.'), { name: 'StoppedError', cancelledBySystem: true })); tx.onerror = () => {};
       try { out = fn(tx); } catch (e) { try { tx.abort(); } catch (x) {} end(rej, e); }
     });
   };
-  const rq = (r) => new Promise((res, rej) => { const t = setTimeout(() => { const e = new Error('The browser did not answer a read within ' + D.TIMEOUT / 1000 + ' seconds'); e.name = 'TimeoutError'; rej(e); }, D.TIMEOUT); r.onsuccess = () => { clearTimeout(t); res(r.result); }; r.onerror = () => { clearTimeout(t); rej(r.error); }; });
+  const rq = (r) => new Promise((res, rej) => { const stop = U.patience(D.TIMEOUT, () => { const e = new Error('The browser did not answer a read within ' + D.TIMEOUT / 1000 + ' seconds'); e.name = 'TimeoutError'; rej(e); }); r.onsuccess = () => { stop(); res(r.result); }; r.onerror = () => { stop(); rej(r.error); }; });
 
   /** Find out, in a separate throwaway database, whether this browser can keep image files as files. A browser that cannot
       may fail, or may simply never answer; doing the trial elsewhere keeps the real database free of a stuck write. */
@@ -62,7 +69,7 @@
     D.modeChecked = (async () => {
       if (localStorage.getItem('lab.storeAs') === 'buffer') { D.storeAs = 'buffer'; return 'buffer'; }
       const why = await new Promise((done) => {
-        let over = false; const finish = (v) => { if (!over) { over = true; done(v); } }; setTimeout(() => finish('no answer within 5 seconds'), 5000);
+        let over = false; const finish = (v) => { if (!over) { over = true; done(v); } }; U.patience(5000, () => finish('no answer within 5 seconds'));
         try { const o = indexedDB.open(NAME + '-probe-' + Date.now(), 1); o.onupgradeneeded = () => o.result.createObjectStore('p'); o.onerror = () => finish('probe database could not be opened');
           o.onsuccess = () => { try { const db = o.result, tx = db.transaction('p', 'readwrite'); tx.objectStore('p').put({ b: new Blob([new Uint8Array(2048)], { type: 'image/jpeg' }) }, 1);
             tx.oncomplete = () => { const g = db.transaction('p').objectStore('p').get(1); g.onsuccess = () => { const ok = g.result && g.result.b instanceof Blob && g.result.b.size === 2048; db.close(); try { indexedDB.deleteDatabase(db.name); } catch (x) {} finish(ok ? null : 'the stored file did not come back intact'); }; g.onerror = () => finish('the stored file could not be read back'); };
@@ -97,8 +104,8 @@
       await D.tx(['photos', 'photoData'], 'readwrite', (tx) => { tx.objectStore('photos').put(rec); tx.objectStore('photoData').put(data); }, limit); };
     try { await write(); }
     catch (e) {   /* some browser modes cannot keep image files as files inside the database; keep their bytes instead */
-      if (D.storeAs !== 'blob' || (e && e.name === 'QuotaExceededError')) throw e;
-      D.storeAs = 'buffer'; localStorage.setItem('lab.storeAs', 'buffer'); D.fellBack = String((e && e.name) || e) + ': ' + String((e && e.message) || ''); await write(); }
+      if (D.storeAs !== 'blob' || (e && (e.name === 'QuotaExceededError' || e.cancelledBySystem))) throw e;
+      D.storeAs = 'buffer'; /* until the lab is next opened: only a real trial (checkMode) decides for good */ D.fellBack = String((e && e.name) || e) + ': ' + String((e && e.message) || ''); await write(); }
     D.written += size;
   };
   D.photoFile = async (photoId, which) => { const d = await D.get('photoData', photoId); if (!d || !d[which || 'image']) return null; return LAB.util.asBlob(d[which || 'image'], 'image/jpeg'); };
@@ -127,7 +134,7 @@
     } finally { db.close(); }
   };
   D.eraseAll = async () => {
-    await D.tx(['kv', 'identities', 'photos', 'photoData', 'backups', 'oplog', 'imports', 'conflicts'], 'readwrite', (tx) => { for (const s of ['identities', 'photos', 'photoData', 'backups', 'oplog', 'imports', 'conflicts']) tx.objectStore(s).clear(); for (const k of ['ledgerProtected', 'workbook', 'persistMarker', 'restoreProgress', 'lastExport', 'lastVerified']) tx.objectStore('kv').delete(k); });
+    await D.tx(['kv', 'identities', 'photos', 'photoData', 'backups', 'oplog', 'imports', 'conflicts'], 'readwrite', (tx) => { for (const s of ['identities', 'photos', 'photoData', 'backups', 'oplog', 'imports', 'conflicts']) tx.objectStore(s).clear(); for (const k of ['ledgerProtected', 'workbook', 'persistMarker', 'restoreProgress', 'lastExport', 'lastVerified', 'notice']) tx.objectStore('kv').delete(k); });
     D.written = 0;
   };
   /** Open the database one version higher, the way a later release would, adding to it without touching what is there. */

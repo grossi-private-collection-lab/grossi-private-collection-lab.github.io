@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const LAB = (window.LAB = window.LAB || {});
-  LAB.BUILD = '4A.2.1';
+  LAB.BUILD = '4A.2.2';
 
   const CRC = new Uint32Array(256);
   for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; CRC[n] = c >>> 0; }
@@ -38,8 +38,16 @@
   /** Small repeatable random number generator (so a synthetic library has the same shape every time). */
   U.rng = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   U.randomBytes = (n) => { const out = new Uint8Array(n); for (let i = 0; i < n; i += 65536) crypto.getRandomValues(out.subarray(i, Math.min(n, i + 65536))); return out; };
+  /** A time limit that counts only time the lab was really running on screen. A phone stops everything while it is locked or while
+      another app is in front; that waiting must never be mistaken for a browser that does not answer. Returns a function that cancels it. */
+  U.patience = (ms, done) => {
+    const step = Math.min(ms, 500); let left = ms, last = performance.now(), t = 0;
+    const tick = () => { const now = performance.now(), gone = now - last; last = now; if (!document.hidden) left -= Math.min(gone, step * 1.5); if (left <= 0) done(); else t = setTimeout(tick, Math.min(step, Math.max(left, 1))); };
+    t = setTimeout(tick, step); return () => clearTimeout(t);
+  };
+  U.onScreen = () => (document.hidden ? new Promise((res) => { const f = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', f); res(); } }; document.addEventListener('visibilitychange', f); }) : Promise.resolve());
   /** Wait for a promise, but not for ever. Some browsers have been seen to leave a request unanswered. */
-  U.within = (promise, ms, what) => new Promise((res, rej) => { const t = setTimeout(() => { const e = new Error('The browser did not answer within ' + ms / 1000 + ' seconds: ' + what); e.name = 'TimeoutError'; rej(e); }, ms); promise.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); }); });
+  U.within = (promise, ms, what) => new Promise((res, rej) => { const stop = U.patience(ms, () => { const e = new Error('The browser did not answer within ' + ms / 1000 + ' seconds: ' + what); e.name = 'TimeoutError'; rej(e); }); promise.then((v) => { stop(); res(v); }, (e) => { stop(); rej(e); }); });
   U.ENCODE_LIMIT = 4000; U.encodeFallbacks = 0; U.encodeDirect = false;
   /** Encode a canvas. If the browser's background encoder never answers, encode directly instead, and keep doing so until the lab is next opened. */
   U.toBlob = async (canvas, type, q) => {

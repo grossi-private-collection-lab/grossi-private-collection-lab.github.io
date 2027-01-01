@@ -27,7 +27,7 @@
   /** Run a long step. A marker is kept while it runs, so the next launch can tell if it was cut off. */
   const op = async (name, title, fn, cancellable) => {
     busy(title, cancellable); await D.kv.set('op', { name, startedAt: U.now() }); const t0 = performance.now();
-    try { const out = await fn(); await D.del('kv', 'op'); return { ok: true, out, ms: performance.now() - t0 }; }
+    try { const out = await fn(); await D.del('kv', 'op'); const nt = await D.kv.get('notice'); if (nt && nt.name === name) await D.del('kv', 'notice'); return { ok: true, out, ms: performance.now() - t0 }; }
     catch (e) { await D.del('kv', 'op'); return { ok: false, error: e, ms: performance.now() - t0 }; }
     finally { idle(); await refresh(); }
   };
@@ -45,6 +45,9 @@
   };
 
   /* ---------- status line ---------- */
+  const STEP_NAMES = { restore: 'restoring a backup', 'restore-preview': 'reading a backup', verify: 'checking a saved backup', generate: 'filling the test library', prepare: 'preparing a backup' };
+  const notReady = (files) => { const n = files.filter((f) => f.size === 0).length; return n ? (files.length === 1 ? 'The file arrived' : n + ' of the ' + files.length + ' files arrived') + ' empty. It is probably still in iCloud. In the Files app, press and hold it and choose Download Now, wait for the cloud symbol to go, then choose it again. Nothing has been changed.' : null; };
+  const TOO_BIG = 520 * 1048576, IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent);
   const refresh = async () => {
     const s = await A.status(), fp = await A.fingerprint(), est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : {};
     $('#status').innerHTML = '<b>' + s.photographs + '</b> test photographs on <b>' + s.productsPhotographed + '</b> products · <b>' + U.bytes(s.bytes) + '</b>' +
@@ -52,6 +55,8 @@
       (s.awaitingBackup || s.ledgerAwaitingBackup ? '<span class="warn" id="awaiting">' + s.awaitingBackup + ' awaiting a verified backup' + (s.ledgerAwaitingBackup ? ' (plus identity records)' : '') + '</span>' : '<span id="awaiting">Everything is covered by a verified backup</span>') +
       ' · last verified: ' + (s.lastVerified ? s.lastVerified.at.slice(0, 16).replace('T', ' ') : 'never') + '<br>' +
       'Device storage: ' + U.bytes(est.usage) + ' used of ' + U.bytes(est.quota) + (D.simulatedLimit != null ? ' · <span class="warn">simulated limit active</span>' : '');
+    const nt = await D.kv.get('notice'), box = $('#notice'); box.hidden = !nt;
+    if (nt) box.textContent = 'The last step (' + (STEP_NAMES[nt.name] || nt.name) + ') did not finish, because the lab was closed. Nothing is damaged: the ' + s.photographs + ' photographs here are complete. ' + (/^restore/.test(nt.name) ? 'Restore the same backup again to add the rest.' : 'Run the same step again to finish it.');
     await renderConflicts(); return s;
   };
 
@@ -120,7 +125,8 @@
   const renderVolumes = () => { const v = $('#volumes'); if (!v) return; v.innerHTML = A.prepared && A.prepared.files.length > 1 ? A.prepared.files.map((f, i) => btn('share-one', 'Volume ' + (i + 1) + ' (' + U.bytes(f.size) + ')', 'ghost', ' data-i="' + i + '"')).join('') : ''; };
   const save = async (how, files, label) => {
     if (!A.prepared) return say(5, 'T21', 'Save', 'info', { note: 'Prepare an archive first (step 4)' });
-    files = files || A.prepared.files; const t0 = performance.now();
+    files = files || A.prepared.files; const t0 = performance.now(), all = files.reduce((n, f) => n + f.size, 0);
+    if (how === 'share' && all > TOO_BIG && (IPHONE || LAB.pretendPhone)) return say(5, 'T21', files.length > 1 ? 'Save the volumes one at a time' : 'Too large to save as one file on an iPhone', 'info', { bytes: U.bytes(all), note: files.length > 1 ? 'Use the separate Volume buttons below.' : 'In step 4 choose Volumes of 200 MB or 500 MB, prepare again, then save each volume with its own button.' });
     try { const out = await A.save(files, how); await say(5, 'T21', 'Save ' + (label || (files.length > 1 ? files.length + ' volumes' : 'archive')) + ' (' + how + ')', 'info', { outcome: out, bytes: U.bytes(files.reduce((n, f) => n + f.size, 0)), state: 'HANDED TO THE SYSTEM — where it went, and whether it arrived, is not known to the lab. Verify it in step 6.' }, performance.now() - t0); }
     catch (e) { await say(5, 'T21', 'Save ' + (label || 'archive') + ' (' + how + ')', e.name === 'AbortError' ? 'info' : 'fail', { outcome: e.name === 'AbortError' ? 'cancelled in the share sheet' : e.name + ': ' + e.message }, performance.now() - t0); }
   };
@@ -129,12 +135,14 @@
 
   const verdict = (v) => ({ archive: v.archiveId ? v.archiveId.slice(0, 8) : null, files: v.files.map((f) => U.bytes(f.size)), volumes: v.volumes ? v.volumes.present.length + ' of ' + v.volumes.of : null, missingVolumes: v.volumes && v.volumes.missing.length ? v.volumes.missing : undefined, photographsInArchive: v.photographs, filesChecked: v.checked, problems: v.failures.length ? v.failures.slice(0, 6).map((f) => f.problem) : 'none', problemCount: v.failures.length || undefined, comparedWithThisDevice: v.compare });
   steps.verify = async (files) => {
+    const wait = notReady(files); if (wait) { await say(6, 'T22', 'NOT verified: a file is not ready yet', 'info', { note: wait }); return null; }
     const r = await op('verify', 'Reading the saved archive back…', () => A.verify(files, { mark: true, progress: (f) => progress(f, 'Checking every photograph…') }));
     if (!r.ok) { await say(6, 'T22', 'Verify saved archive', 'fail', { error: r.error.name + ': ' + r.error.message }, r.ms); return null; }
     const v = r.out; await say(6, 'T22', v.ok ? 'VERIFIED backup' : v.incomplete ? 'NOT verified: the set is incomplete' : 'NOT verified: problems found', v.ok ? 'pass' : 'fail', verdict(v), r.ms); return v;
   };
   steps.restore = async (files, o) => {
-    o = o || {}; const empty = (await D.count('photos')) === 0;
+    o = o || {}; const wait = notReady(files); if (wait) { await say(7, 'T41', 'Not restored: a file is not ready yet', 'info', { note: wait }); return null; }
+    const empty = (await D.count('photos')) === 0;
     const dry = await op('restore-preview', 'Reading the archive…', () => A.restore(files, { dryRun: true }));
     if (!dry.ok) { await say(7, 'T41', 'Restore', 'fail', { error: dry.error.message }, dry.ms); return null; }
     const d = dry.out; await say(7, 'T41a', 'Restore preview (nothing changed yet)', d.failures.length ? 'info' : 'pass', strip(d), dry.ms);
@@ -272,7 +280,8 @@
   const LINES = [['attach', 'To be added and shown'], ['history', 'To be kept with history'], ['primaryToSet', 'Primary photographs to be set'], ['existingPrimaryKept', 'Products keeping the primary they have'], ['skip-here', 'Already imported'], ['skip-reassigned', 'Already here, moved by you to another product'], ['skip-removed', 'Removed by you, not brought back'], ['withheld', 'Held for your confirmation'], ['unmatched', 'Held as unmatched'], ['replacementsProposed', 'Proposed replacements (off)'], ['samePictureOnAnotherProduct', 'Same picture already on another product'], ['notImported', 'Not imported (errors)'], ['filesIgnored', 'Files ignored'], ['productsWithPhotographAfter', 'Products with a photograph afterwards'], ['productsWithout', 'Products still without one']];
   /** The person chose a package. Read it, show what would happen, change nothing. */
   steps.package = async (file) => {
-    state.pkg = null; $('#pkg-go').hidden = true; const r = await op('import-preview', 'Reading the package…', async () => { const R0 = await P.read(file, (f) => progress(f, 'Checking every picture…')); return { R: R0, plan: R0.fatal.length ? null : await P.plan(R0) }; });
+    state.pkg = null; $('#pkg-go').hidden = true; const wait = notReady([file]); if (wait) { await say(11, 'T91', 'Package not read: the file is not ready yet', 'info', { note: wait }); return null; }
+    const r = await op('import-preview', 'Reading the package…', async () => { const R0 = await P.read(file, (f) => progress(f, 'Checking every picture…')); return { R: R0, plan: R0.fatal.length ? null : await P.plan(R0) }; });
     if (!r.ok) { await say(11, 'T91', 'Read package', 'fail', { size: U.bytes(file.size), error: r.error.name + ': ' + r.error.message }, r.ms); return null; }
     if (r.out.R.fatal.length) { $('#pkg-preview').innerHTML = '<div class="r fail">Refused: ' + U.esc(r.out.R.fatal[0]) + '</div>'; await say(11, 'T91', 'Package refused, nothing changed', 'info', { reason: r.out.R.fatal }, r.ms); return r.out; }
     state.pkg = r.out; const c = r.out.plan.counts, why = r.out.plan.actions.filter((a) => a.why.length && a.do !== 'attach').map((a) => '<li>' + U.esc((a.key ? a.key.replace(':', ' ') : 'no product') + ': ' + a.why.join('; ')) + '</li>').concat(r.out.plan.notImported.map((n) => '<li>Entry ' + n.n + ' not imported: ' + U.esc(n.why.join(' ')) + '</li>'));
@@ -384,7 +393,7 @@
     state.results = (await D.kv.get('results')) || []; renderResults();
     const e = await probe(); $('#mode').textContent = e.standalone ? 'installed' : 'in a browser tab (install it for valid results)';
     const cut = await D.kv.get('op');
-    if (cut) { await D.del('kv', 'op'); const integ = await A.integrity(false); await R.add('T60', 'A previous step did not finish: "' + cut.name + '"', integ.ok ? 'pass' : 'fail', { startedAt: cut.startedAt, detectedAt: U.now(), storedFilesIntact: integ.ok, problems: integ.problemCount || undefined, note: 'The lab was closed or suspended during this step. Stored photographs were checked afterwards.' }); }
+    if (cut) { await D.del('kv', 'op'); await D.kv.set('notice', { name: cut.name, at: U.now() }); const integ = await A.integrity(false); await R.add('T60', 'A previous step did not finish: "' + cut.name + '"', integ.ok ? 'pass' : 'fail', { startedAt: cut.startedAt, detectedAt: U.now(), storedFilesIntact: integ.ok, problems: integ.problemCount || undefined, note: 'The lab was closed or suspended during this step. Stored photographs were checked afterwards.' }); }
     const cutImport = (await D.all('imports')).find((i) => i.state === 'running'); if (cutImport) { await D.put('imports', Object.assign(cutImport, { state: 'interrupted' })); await R.add('T61', 'An import was interrupted. Import the same package again to finish it', 'info', { startedAt: cutImport.startedAt, note: 'What was already added is kept and complete.' }); }
     const m = await D.kv.get('persistMarker'), fp = await A.fingerprint(), launches = (await D.kv.get('launches')) || [], prev = launches[launches.length - 1];
     if (m && prev) { const gapDays = (Date.now() - Date.parse(prev.at)) / 86400000; if (gapDays >= 6.9 && !m.reported) { const deep = await A.integrity(true), ok = m.code === fp.code && deep.ok; await R.add('T70', 'Storage survived ' + gapDays.toFixed(1) + ' days unopened', ok ? 'pass' : 'fail', { markerSetAt: m.setAt, lastOpenedBefore: prev.at, libraryCodeThen: m.code, libraryCodeNow: fp.code, photographs: fp.photos, everyChecksumConfirmed: deep.ok }); m.reported = U.now(); await D.kv.set('persistMarker', m); } }

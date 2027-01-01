@@ -223,12 +223,12 @@ def chrome_run(C, sizes, keep, packages=None, import_sizes=()):
         C.check('The lab keeps its own offline cache', len(cached[0]) == 1 and cached[0][0].startswith('grossi-lab-') and cached[1] == 23, cached)
         code = pg.evaluate("LAB.archive.fingerprint().then(f => f.code)"); ctx.set_offline(True); pg.reload(); ok = ready(pg)
         C.check('Opens with no connection, with its data', ok and pg.evaluate("LAB.archive.fingerprint().then(f => f.code)") == code); ctx.set_offline(False)
-        for f in ('sw.js', 'js/util.js'): (site / f).write_text((site / f).read_text().replace("'4A.2.1'", "'4A.2.2'"))
+        for f in ('sw.js', 'js/util.js'): (site / f).write_text((site / f).read_text().replace("'4A.2.2'", "'4A.2.3'"))
         pg.reload(); ready(pg)
         try: pg.evaluate("LAB.steps.update()")
         except Exception: pass
-        time.sleep(3); ready(pg); until(pg, "LAB.BUILD === '4A.2.2'", 20000)
-        r = last(pg, 'T80'); C.check('After an app update the stored library is unchanged', pg.evaluate('LAB.BUILD') == '4A.2.2' and r and r['outcome'] == 'pass', r)
+        time.sleep(3); ready(pg); until(pg, "LAB.BUILD === '4A.2.3'", 20000)
+        r = last(pg, 'T80'); C.check('After an app update the stored library is unchanged', pg.evaluate('LAB.BUILD') == '4A.2.3' and r and r['outcome'] == 'pass', r)
         outside = [u for u in reqs if not u.startswith(url) and not u.startswith('blob:') and not u.startswith('data:')]
         C.check('No request went to any other site', not outside, outside[:3])
 
