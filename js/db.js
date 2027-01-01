@@ -46,9 +46,9 @@
   /** Run fn(tx) in one transaction; resolves with fn's value once the transaction has committed.
       A watchdog ends the wait if the browser never answers: some browsers have been seen to neither finish nor fail a write.
       If the phone itself cancels the write (locked, or another app in front), nothing of it is kept, so it is simply done again. */
-  D.retries = 0;
+  D.retries = 0; D.retryLog = [];      /* when a save cancelled by the system was done again, and on which attempt */
   D.tx = async (stores, mode, fn, limit) => {
-    for (let n = 0; ; n++) { try { return await once(stores, mode, fn, limit); } catch (e) { if (!e || !e.cancelledBySystem || n >= 3) throw e; D.retries++; await U.onScreen(); await U.sleep(150 * (n + 1)); } }
+    for (let n = 0; ; n++) { try { return await once(stores, mode, fn, limit); } catch (e) { if (!e || !e.cancelledBySystem || n >= 3) throw e; D.retries++; D.retryLog.push({ at: U.now(), into: [].concat(stores).join('+'), attempt: n + 2, reason: String(e.message || e.name).slice(0, 80) }); await U.onScreen(); await U.sleep(150 * (n + 1)); } }
   };
   const once = async (stores, mode, fn, limit) => {
     const db = await D.open();

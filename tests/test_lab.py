@@ -223,12 +223,12 @@ def chrome_run(C, sizes, keep, packages=None, import_sizes=()):
         C.check('The lab keeps its own offline cache', len(cached[0]) == 1 and cached[0][0].startswith('grossi-lab-') and cached[1] == 24, cached)
         code = pg.evaluate("LAB.archive.fingerprint().then(f => f.code)"); ctx.set_offline(True); pg.reload(); ok = ready(pg)
         C.check('Opens with no connection, with its data', ok and pg.evaluate("LAB.archive.fingerprint().then(f => f.code)") == code); ctx.set_offline(False)
-        for f in ('sw.js', 'js/util.js'): (site / f).write_text((site / f).read_text().replace("'4A.2.3'", "'4A.2.4'"))
+        for f in ('sw.js', 'js/util.js'): (site / f).write_text((site / f).read_text().replace("'4A.2.4'", "'4A.2.5'"))
         pg.reload(); ready(pg)
         try: pg.evaluate("LAB.steps.update()")
         except Exception: pass
-        time.sleep(3); ready(pg); until(pg, "LAB.BUILD === '4A.2.4'", 20000)
-        r = last(pg, 'T80'); C.check('After an app update the stored library is unchanged', pg.evaluate('LAB.BUILD') == '4A.2.4' and r and r['outcome'] == 'pass', r)
+        time.sleep(3); ready(pg); until(pg, "LAB.BUILD === '4A.2.5'", 20000)
+        r = last(pg, 'T80'); C.check('After an app update the stored library is unchanged', pg.evaluate('LAB.BUILD') == '4A.2.5' and r and r['outcome'] == 'pass', r)
         outside = [u for u in reqs if not u.startswith(url) and not u.startswith('blob:') and not u.startswith('data:')]
         C.check('No request went to any other site', not outside, outside[:3])
 
@@ -381,6 +381,15 @@ def new_checks(C, p, work, url, pg, packages):
         for r in results(pg)[n:]:
             if r['outcome'] in ('pass', 'fail'): C.check(r['test'] + ' ' + r['title'], r['outcome'] == 'pass', r['details'])
         C.check('All of them together', ok)
+
+    C.group('A new backup that is abandoned or fails takes nothing away from the earlier one')
+    r = pg.evaluate("""async () => { const D = LAB.db, A = LAB.archive, D0 = async () => { const s = await A.status(); return [s.photographs - s.awaitingBackup, s.awaitingBackup, JSON.stringify(s.lastVerified)]; }, copy = async () => { const f = []; for (const x of A.prepared.files) f.push(new File([await x.arrayBuffer()], x.name)); return f; };
+      await D.eraseAll(); await LAB.steps.generate(20, true); await A.prepare({}); const first = await copy(); await A.verify(first, { mark: true }); const full = await D0(); const one = (await D.all('photos')).find(r => r.state === 'attached'); await LAB.library.setDisplay(one.photoId, 'fill', [0.2, 0.3], { zoom: 2.5, turn: 1 }); const before = await D0();
+      await A.prepare({}); const prepared = await D0(); const second = await copy(), b = new Uint8Array(await second[0].arrayBuffer()), cut = new File([b.slice(0, b.length * 0.6)], second[0].name); let bad; try { bad = await A.verify([cut], { mark: true }); } catch (e) { bad = { ok: false }; } const afterDamaged = await D0();
+      const real = navigator.share; navigator.share = async () => { throw Object.assign(new Error('closed'), { name: 'AbortError' }); }; try { await LAB.steps.share(); } finally { if (real) navigator.share = real; else delete navigator.share; } const afterAbandoned = await D0(); A.prepared = null; await A.verify(first, { mark: true }); const stillGood = await D0(); await A.verify(second, { mark: true }); return { full, before, prepared, afterDamaged, afterAbandoned, stillGood, damagedAccepted: !!(bad && bad.ok), end: await D0() }; }""")
+    C.check('Changing one photograph leaves every other one covered', r['full'][1] == 0 and r['before'][1] == 1 and r['before'][0] == r['full'][0] - 1, r)
+    C.check('Preparing a new backup, abandoning it in the share sheet, or finding it damaged changes neither the coverage nor the last verified backup', r['prepared'] == r['before'] and r['afterDamaged'] == r['before'] and r['afterAbandoned'] == r['before'] and not r['damagedAccepted'], r)
+    C.check('The earlier backup still verifies and covers the unchanged photographs; the new one, once verified, covers all', r['stillGood'][:2] == r['before'][:2] and r['end'][1] == 0, r)
 
     C.group('Database connections')
     ok = pg.evaluate("""async () => { LAB.db.close(); const c = await Promise.all([1, 2, 3, 4].map(() => LAB.db.open())); const r = await LAB.db.simulateUpgrade(); return c.every(x => x === c[0]) && r.to === r.from + 1; }""")

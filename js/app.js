@@ -26,10 +26,10 @@
   const idle = () => { $('#busy').hidden = true; };
   /** Run a long step. A marker is kept while it runs, so the next launch can tell if it was cut off. */
   const op = async (name, title, fn, cancellable) => {
-    busy(title, cancellable); await D.kv.set('op', { name, startedAt: U.now() }); const t0 = performance.now();
-    try { const out = await fn(); await D.del('kv', 'op'); const nt = await D.kv.get('notice'); if (nt && nt.name === name) await D.del('kv', 'notice'); return { ok: true, out, ms: performance.now() - t0 }; }
+    busy(title, cancellable); await D.kv.set('op', { name, startedAt: U.now() }); const t0 = performance.now(); D.retryLog = []; let finished = false;
+    try { const out = await fn(); finished = true; await D.del('kv', 'op'); const nt = await D.kv.get('notice'); if (nt && nt.name === name) await D.del('kv', 'notice'); return { ok: true, out, ms: performance.now() - t0 }; }
     catch (e) { await D.del('kv', 'op'); return { ok: false, error: e, ms: performance.now() - t0 }; }
-    finally { idle(); await refresh(); }
+    finally { const log = D.retryLog; D.retryLog = []; if (log.length) await R.add('T62', 'Saves repeated after the system cancelled them: ' + log.length, finished ? 'pass' : 'fail', { step: name, stepFinished: finished, repeated: log.length, mostAttemptsForOneSave: Math.max(...log.map((x) => x.attempt)), first: log[0], last: log[log.length - 1] }); idle(); await refresh(); }
   };
   LAB.op = op;
 
