@@ -43,10 +43,10 @@
     const sw = d.src.width || d.src.naturalWidth, sh = d.src.height || d.src.naturalHeight;
     rep.decoded = true; rep.decodeMethod = d.how; rep.inputWidth = sw; rep.inputHeight = sh; rep.inputMegapixels = +((sw * sh) / 1e6).toFixed(1);
     let out; try { out = reduce(d.src, sw, sh, I.MAX); } catch (e) { rep.error = e.message; rep.ms = performance.now() - t0; return { report: rep }; } finally { if (d.url) URL.revokeObjectURL(d.url); }
-    const image = await U.toBlob(out.canvas, 'image/jpeg', I.QUALITY); if (d.src.close) d.src.close();
-    const check = await I.inspect(new File([image], 'out.jpg'));
+    const made = await U.encodeRaw(out.canvas, 'image/jpeg', I.QUALITY), first = await I.inspect(new File([made], 'made.jpg')), cleaned = await U.cleanJpeg(made), image = cleaned.blob; if (d.src.close) d.src.close();
+    const check = await I.inspect(new File([image], 'out.jpg')), audit = await U.auditJpeg(image);
     Object.assign(rep, { outputWidth: out.canvas.width, outputHeight: out.canvas.height, outputBytes: image.size, reduceSteps: out.steps, outputKind: check.kind,
-      outputHasExif: check.hasExif, outputHasGps: check.hasGps, outputHasXmp: check.hasXmp, locationRemoved: !check.hasGps && !check.hasExif, ms: Math.round(performance.now() - t0) });
+      outputHasExif: check.hasExif, outputHasGps: check.hasGps, outputHasXmp: check.hasXmp, browserAdded: cleaned.removed.length ? cleaned.removed.join(', ') + (first.hasGps ? ' WITH LOCATION' : ' (no location)') + ', removed or replaced' : 'nothing', colourProfile: audit.profile, nothingButThePicture: audit.clean, stillInside: audit.extra.length ? audit.extra : 'nothing', locationRemoved: audit.clean && !check.hasGps && !check.hasExif && !check.hasXmp, ms: Math.round(performance.now() - t0) });
     return { report: rep, image, canvas: out.canvas };
   };
 })();

@@ -22,8 +22,8 @@ its own database (`grossi-lab`), its own offline cache (`grossi-lab-…`), its o
 | Prepare, save, verify | Builds an archive; hands it to the system; reads a saved copy back and checks every file |
 | Restore | Adds what is missing from an archive; never overwrites, reactivates or deletes |
 | Damaged archives | Five deliberately defective copies, each of which must be refused |
-| Pictures | Camera, photo library and Files: reduced to 2,048 pixels, camera data and location removed |
-| Fit or Fill | How a photograph appears in a list, on a detail screen and full screen; whether the choice survives backup, restore, upgrades and a new workbook |
+| Pictures | Camera, photo library and Files: reduced to 2,048 pixels, camera data and location removed, one standard sRGB colour profile, then read again to confirm nothing else is inside |
+| Fit or Fill | How a photograph appears in a list, on a detail screen and full screen. Adjust photo: pinch, drag and quarter turns choose what the small picture shows; full screen always opens the whole photograph. Whether the choice survives backup, restore, upgrades and a new workbook |
 | Photograph packages | Importing invented packages: previews, duplicates, uncertain and wrong matches, interruption, a replaced workbook, reassignment and removal |
 | Changed on two devices | The same photograph changed differently on two devices: both versions kept, nothing overwritten, one decision each |
 | Simulated failures | Storage running out; an interrupted restore; a database upgrade. Reported as simulated |

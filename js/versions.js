@@ -9,6 +9,12 @@
   const LAB = window.LAB, U = LAB.util, V = (LAB.versions = {});
   V.KEEP = 200;                                                       /* ancestors remembered; an older common version is treated as a conflict, which is the safe side */
   V.DISPLAY = () => ({ mode: 'fit', position: [0.5, 0.5] });
+  V.MAX_ZOOM = 6;
+  /** One written form for a display preference. Zoom and turn are left out when they say nothing new, so records made before they existed keep their fingerprint. */
+  V.display = (d) => {
+    const c = (v, a, b) => Math.round(Math.min(b, Math.max(a, v)) * 1000) / 1000, z = c(d.zoom == null ? (d.mode === 'fill' ? 1 : 0) : d.zoom, 0, V.MAX_ZOOM), out = { mode: z >= 1 ? 'fill' : 'fit', position: (d.position || [0.5, 0.5]).map((x) => c(x, 0, 1)) };
+    if (z !== 0 && z !== 1) out.zoom = z; if (d.turn) out.turn = d.turn % 4; return out;
+  };
   /** Everything that matters about a photograph. Works on a device record and on an archive index entry alike. */
   V.photoState = (r) => (r.deleted ? { deleted: true } : { contentHash: r.contentHash, preEditHash: ((r.original || r.preEdit || {}).contentHash) || null, collection: r.collection || null, productKey: r.productKey || null, order: r.order == null ? null : r.order, primary: !!r.primary, state: r.state,
     edit: r.edit || null, display: r.display || V.DISPLAY(), identityAtCapture: r.identityAtCapture || null, identityDecision: r.identityDecision || null, hold: (r.hold && r.hold.reason) || null, proposed: r.proposed || null, shows: r.shows || null, note: r.note || null });
@@ -27,6 +33,6 @@
     if (a.versionId !== b.versionId) { if ((a.ancestors || []).includes(b.versionId)) return 'a-newer'; if ((b.ancestors || []).includes(a.versionId)) return 'b-newer'; if (a.stateHash === b.stateHash) return 'same'; }
     return 'diverged';
   };
-  const NAMES = { contentHash: 'image', preEditHash: 'pre-edit image', collection: 'collection', productKey: 'product', order: 'order', primary: 'primary photograph', state: 'status (shown, archived, removed …)', edit: 'crop, rotation and straightening', display: 'Fit or Fill and position', identityAtCapture: 'product identity', identityDecision: 'identity confirmation', hold: 'reason for holding', proposed: 'proposed place', shows: 'kind of photograph', note: 'note', deleted: 'permanent deletion', snapshot: 'product identity', decision: 'identity confirmation' };
+  const NAMES = { contentHash: 'image', preEditHash: 'pre-edit image', collection: 'collection', productKey: 'product', order: 'order', primary: 'primary photograph', state: 'status (shown, archived, removed …)', edit: 'crop, rotation and straightening', display: 'Fit or Fill, zoom, turn and position', identityAtCapture: 'product identity', identityDecision: 'identity confirmation', hold: 'reason for holding', proposed: 'proposed place', shows: 'kind of photograph', note: 'note', deleted: 'permanent deletion', snapshot: 'product identity', decision: 'identity confirmation' };
   V.differences = (a, b) => { const x = stateOf(a), y = stateOf(b); return [...new Set(Object.keys(x).concat(Object.keys(y)))].filter((k) => U.canonical(x[k]) !== U.canonical(y[k])).filter((k) => !(x.deleted || y.deleted) || k === 'deleted').map((k) => NAMES[k] || k); };
 })();

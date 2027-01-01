@@ -10,7 +10,7 @@
   /** If a product has photographs but none is primary, the first in order becomes primary. Never touches a product that has one. */
   const promote = (list, all, key, without) => { const rest = of(all, key).filter((r) => r.photoId !== without); if (rest.length && !rest.some((r) => r.primary)) list.push([rest[0].photoId, { primary: true }]); };
   L.setPrimary = async (photoId) => { const all = await live(), r = all.find((x) => x.photoId === photoId); await D.updatePhotos(of(all, r.productKey).filter((x) => x.primary !== (x.photoId === photoId) || x.arrived).map((x) => [x.photoId, (y) => { y.primary = y.photoId === photoId; delete y.arrived; }])); };
-  L.setDisplay = (photoId, mode, position) => D.updatePhoto(photoId, { display: { mode: mode === 'fill' ? 'fill' : 'fit', position: position.map((x) => Math.round(Math.min(1, Math.max(0, x)) * 1000) / 1000) } });
+  L.setDisplay = (photoId, mode, position, more) => D.updatePhoto(photoId, { display: LAB.versions.display(Object.assign({ mode, position }, more)) });
   /** Move a photograph to another product. It keeps its permanent ID and its origin. */
   L.reassign = async (photoId, key) => {
     const all = await live(), r = all.find((x) => x.photoId === photoId), was = r.productKey, first = !of(all, key).some((x) => x.primary), row = (await W.current()).rows[key], list = [];

@@ -220,15 +220,15 @@ def chrome_run(C, sizes, keep, packages=None, import_sizes=()):
         C.group('Offline support and updates')
         until(pg, "navigator.serviceWorker.ready.then(() => true)", timeout=20000); time.sleep(1.0)
         cached = pg.evaluate("caches.keys().then(async ks => [ks, (await (await caches.open(ks[0])).keys()).length])")
-        C.check('The lab keeps its own offline cache', len(cached[0]) == 1 and cached[0][0].startswith('grossi-lab-') and cached[1] == 23, cached)
+        C.check('The lab keeps its own offline cache', len(cached[0]) == 1 and cached[0][0].startswith('grossi-lab-') and cached[1] == 24, cached)
         code = pg.evaluate("LAB.archive.fingerprint().then(f => f.code)"); ctx.set_offline(True); pg.reload(); ok = ready(pg)
         C.check('Opens with no connection, with its data', ok and pg.evaluate("LAB.archive.fingerprint().then(f => f.code)") == code); ctx.set_offline(False)
-        for f in ('sw.js', 'js/util.js'): (site / f).write_text((site / f).read_text().replace("'4A.2.2'", "'4A.2.3'"))
+        for f in ('sw.js', 'js/util.js'): (site / f).write_text((site / f).read_text().replace("'4A.2.3'", "'4A.2.4'"))
         pg.reload(); ready(pg)
         try: pg.evaluate("LAB.steps.update()")
         except Exception: pass
-        time.sleep(3); ready(pg); until(pg, "LAB.BUILD === '4A.2.3'", 20000)
-        r = last(pg, 'T80'); C.check('After an app update the stored library is unchanged', pg.evaluate('LAB.BUILD') == '4A.2.3' and r and r['outcome'] == 'pass', r)
+        time.sleep(3); ready(pg); until(pg, "LAB.BUILD === '4A.2.4'", 20000)
+        r = last(pg, 'T80'); C.check('After an app update the stored library is unchanged', pg.evaluate('LAB.BUILD') == '4A.2.4' and r and r['outcome'] == 'pass', r)
         outside = [u for u in reqs if not u.startswith(url) and not u.startswith('blob:') and not u.startswith('data:')]
         C.check('No request went to any other site', not outside, outside[:3])
 
@@ -268,18 +268,18 @@ def chrome_run(C, sizes, keep, packages=None, import_sizes=()):
 
 BANDS = """async (dim) => { const c = document.createElement('canvas'); c.width = dim[0]; c.height = dim[1]; const g = c.getContext('2d');
   for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) { g.fillStyle = 'rgb(' + (30 + x * 28) + ',' + (30 + y * 28) + ',200)'; g.fillRect(Math.floor(x * dim[0] / 8), Math.floor(y * dim[1] / 8), Math.ceil(dim[0] / 8), Math.ceil(dim[1] / 8)); }
-  const h = document.createElement('div'); h.id = 'probe'; h.style.position = 'absolute'; h.style.left = '0'; h.style.top = '0'; h.style.zIndex = '99'; h.style.width = '390px'; document.body.prepend(h); LAB.frames.render(h, c.toDataURL('image/png'), dim[2], { mode: dim[3], position: [dim[4], dim[5]] });
+  const h = document.createElement('div'); h.id = 'probe'; h.style.position = 'absolute'; h.style.left = '0'; h.style.top = '0'; h.style.zIndex = '99'; h.style.width = '390px'; document.body.prepend(h); LAB.frames.render(h, c.toDataURL('image/png'), dim[2], Object.assign({ mode: dim[3], position: [dim[4], dim[5]] }, dim[6]));
   await Promise.all([...h.querySelectorAll('img')].map((i) => i.decode())); }"""
 
 
-def frames_match(pg, w, h, collection, mode, px, py):
+def frames_match(pg, w, h, collection, mode, px, py, more=None):
     """Compare real pixels on the screen with the arithmetic used for the preview's figures and by the package checker."""
     import io
     from PIL import Image
-    pg.evaluate('() => { const e = document.getElementById("probe"); if (e) e.remove(); scrollTo(0, 0); }'); pg.evaluate(BANDS, [w, h, collection, mode, px, py]); worst = 0
+    pg.evaluate('() => { const e = document.getElementById("probe"); if (e) e.remove(); scrollTo(0, 0); }'); pg.evaluate(BANDS, [w, h, collection, mode, px, py, more or {}]); worst = 0; turn = (more or {}).get('turn', 0)
     for where, sel in (('list', '.in-list'), ('detail', '.in-detail')):
-        box = pg.evaluate("s => { const r = document.querySelector('#probe ' + s + ' img').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }", sel)
-        want = pg.evaluate("a => LAB.frames.size(a[0], a[1])", [where, collection]); p = pg.evaluate("a => LAB.frames.place(a[0], a[1], a[2], a[3], { mode: a[4], position: [a[5], a[6]] })", [w, h, want[0], want[1], mode, px, py])
+        box = pg.evaluate("s => { const e = document.querySelector('#probe ' + s), r = e.getBoundingClientRect(); return [r.x + e.clientLeft, r.y + e.clientTop, e.clientWidth, e.clientHeight]; }", sel)
+        want = pg.evaluate("a => LAB.frames.size(a[0], a[1])", [where, collection]); p = pg.evaluate("a => LAB.frames.place(a[0], a[1], a[2], a[3], Object.assign({ mode: a[4], position: [a[5], a[6]] }, a[7]))", [w, h, want[0], want[1], mode, px, py, more or {}])
         if [round(box[2]), round(box[3])] != want: return False, 'frame is %s, expected %s' % (box[2:], want)
         im = Image.open(io.BytesIO(pg.screenshot(clip=dict(x=box[0], y=box[1], width=box[2], height=box[3])))).convert('RGB'); k = im.width / box[2]
         for fx in range(8, want[0] - 8, 5):
@@ -288,10 +288,68 @@ def frames_match(pg, w, h, collection, mode, px, py):
                 if not (0 < ux < 1 and 0 < uy < 1):
                     if b > 150 and min(abs(ux), abs(ux - 1), abs(uy), abs(uy - 1)) * min(p['width'], p['height']) > 1.5: return False, 'picture drawn where the frame should be empty'
                     continue
-                cx, cy = ux * 8, uy * 8
-                if min(cx % 1, 1 - cx % 1) * p['width'] / 8 < 1.5 or min(cy % 1, 1 - cy % 1) * p['height'] / 8 < 1.5: continue      # too near a boundary between two squares to judge
+                sw, sh = (p['height'], p['width']) if turn % 2 else (p['width'], p['height']); ux, uy = [(ux, uy), (uy, 1 - ux), (1 - ux, 1 - uy), (1 - uy, ux)][turn]; cx, cy = ux * 8, uy * 8
+                if min(cx % 1, 1 - cx % 1) * sw / 8 < 1.5 or min(cy % 1, 1 - cy % 1) * sh / 8 < 1.5: continue      # too near a boundary between two squares to judge
                 worst = max(worst, abs(r - (30 + int(cx) * 28)), abs(g - (30 + int(cy) * 28)))
     pg.evaluate('() => document.getElementById("probe").remove()'); return worst <= 6, 'largest colour difference %d' % worst
+
+
+def adjust_checks(C, p, work, url):
+    """The Adjust photo screen and the full-screen viewer, worked with simulated fingers, mouse and keys. Not an iPhone result."""
+    C.group('Adjust photo, with simulated fingers, mouse and keys')
+    ctx = p.chromium.launch_persistent_context(str(work / 'adjust'), executable_path=CHROME, args=['--no-sandbox'], viewport={'width': 402, 'height': 780}, has_touch=True, is_mobile=True, device_scale_factor=2); g = ctx.pages[0]; errs = []; g.on('pageerror', lambda e: errs.append(str(e))); g.goto(url); ready(g); cdp = ctx.new_cdp_session(g)
+    near = lambda a, b, d=0.02: abs(a - b) <= d
+    def touch(kind, pts): cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': x, 'y': y, 'id': i} for i, (x, y) in enumerate(pts)]})
+    def move(a, b, n=12):
+        touch('touchStart', a[:1]); len(a) > 1 and touch('touchStart', a)
+        for k in range(1, n + 1): touch('touchMove', [(x + (u - x) * k / n, y + (v - y) * k / n) for (x, y), (u, v) in zip(a, b)])
+        touch('touchEnd', []); g.wait_for_timeout(30)
+    def tap2(x, y):
+        for _ in range(2): touch('touchStart', [(x, y)]); touch('touchEnd', [])
+        g.wait_for_timeout(60)
+    S = lambda: g.evaluate('LAB.adjust.state()'); V = lambda: g.evaluate('LAB.adjust.viewState()'); show = lambda: g.evaluate("(({ mode, zoom, turn, position }) => ({ mode, zoom, turn, position }))(LAB.state.show)")
+    under = "a => { const s = document.querySelector(a[0]), i = s.querySelector('img'), b = s.getBoundingClientRect(), d = LAB.adjust[a[1]](), p = LAB.frames.place(i.naturalWidth, i.naturalHeight, s.clientWidth, s.clientHeight, d); return [(a[2] - b.x - s.clientLeft - p.x) / p.width, (a[3] - b.y - s.clientTop - p.y) / p.height]; }"
+    g.evaluate('LAB.steps.fit()'); g.evaluate("document.querySelector('[data-act=adjust]').scrollIntoView({ block: 'center' })"); before = show(); g.click('[data-act=adjust]'); g.wait_for_selector('#adjust[open]'); g.wait_for_timeout(80)
+    b = g.evaluate("(() => { const r = document.querySelector('.adj-stage').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()"); x, y = b[0] + b[2] / 2, b[1] + b[3] / 2
+    C.check('The screen and every button fit on an iPhone without scrolling', g.evaluate("(() => { const d = document.getElementById('adjust'); return d.scrollHeight <= d.clientHeight + 1 && d.scrollWidth <= d.clientWidth && [...d.querySelectorAll('button')].every(b => { const r = b.getBoundingClientRect(); return r.height >= 44 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }); })()"))
+    C.check('It starts as the photograph is shown now: the whole of it', S() == {'zoom': 0, 'turn': 0, 'position': [0.5, 0.5]}, S())
+    move([(x - 15, y), (x + 15, y)], [(x - 75, y), (x + 75, y)]); z1 = S()['zoom']; C.check('Two fingers moving apart zoom in', z1 > 1, S())
+    a = (x + 20, y - 40); w0 = g.evaluate(under, ['.adj-stage', 'state', *a]); move([a, (a[0] + 30, a[1])], [a, (a[0] + 60, a[1])]); w1 = g.evaluate(under, ['.adj-stage', 'state', *a]); C.check('The spot under a resting finger stays under it while zooming', near(w0[0], w1[0]) and near(w0[1], w1[1]), (w0, w1))
+    w0 = g.evaluate(under, ['.adj-stage', 'state', x, y]); move([(x, y)], [(x + 30, y + 12)]); w1 = g.evaluate(under, ['.adj-stage', 'state', x + 30, y + 12]); C.check('One finger drags the photograph, and it follows exactly', near(w0[0], w1[0]) and near(w0[1], w1[1]), (w0, w1))
+    move([(x, y)], [(x + 900, y + 900)]); C.check('Dragging too far stops at the edge of the photograph', S()['position'] == [0, 0], S())
+    move([(x, y)], [(x - 50, y - 30)]); s0 = S(); g.click('[data-adj=right90]'); s1 = S(); C.check('Turning keeps the same part of the photograph in view', s1['turn'] == 1 and near(s1['position'][0], 1 - s0['position'][1]) and near(s1['position'][1], s0['position'][0]) and s1['zoom'] == s0['zoom'], (s0, s1)); g.click('[data-adj=left90]'); C.check('Turning the other way goes back', S()['turn'] == 0 and all(near(u, v, 1e-6) for u, v in zip(S()['position'], s0['position'])), S())
+    g.screenshot(path=str(work / 'adjust.png')); small = g.evaluate("[...document.querySelectorAll('.adj-side .art')].map(e => { const i = e.querySelector('img').style; return [e.clientWidth, e.clientHeight, parseFloat(i.width) > e.clientWidth || parseFloat(i.height) > e.clientHeight]; })"); C.check('Live previews of the list and the detail screen, at their real sizes, change along', small == [[56, 116, True], [110, 176, True]], small)
+    tap2(x, y); C.check('A double tap shows the whole photograph again', S()['zoom'] == 0, S()); tap2(x, y); C.check('A second double tap fills the frame', S()['zoom'] == 1, S())
+    for n, k, t_ in (('in', 'zoom', lambda o, v: v > o), ('out', 'zoom', lambda o, v: v < o)): o = S()[k]; g.click('[data-adj=%s]' % n); C.check('Button: zoom ' + n, t_(o, S()[k]), (o, S()))
+    g.click('[data-adj=in]'); g.click('[data-adj=in]'); o = S()['position']; g.click('[data-adj=left]'); C.check('Button: move', S()['position'] != o, S()); g.focus('.adj-stage'); o = S(); g.keyboard.press('ArrowUp'); g.keyboard.press('+'); g.keyboard.press('r'); C.check('The same with keys', S()['zoom'] > o['zoom'] and S()['turn'] == 1, S())
+    g.evaluate("(() => { const z = document.getElementById('adj-zoom'); z.value = 300; z.dispatchEvent(new Event('input')); })()"); C.check('The zoom slider', S()['zoom'] == 3, S())
+    g.click('[data-adj=cancel]'); C.check('Cancel changes nothing', show() == before and not g.evaluate("document.getElementById('adjust').open"), show())
+    g.click('[data-act=adjust]'); g.wait_for_selector('#adjust[open]'); g.click('[data-adj=fill]'); move([(x - 15, y - 60), (x + 15, y - 60)], [(x - 50, y - 60), (x + 50, y - 60)]); want = S(); g.click('[data-adj=save]'); g.wait_for_timeout(200); got = show(); C.check('Save keeps exactly what was shown', near(got['zoom'], want['zoom'], 0.001) and got['mode'] == 'fill' and not g.evaluate("document.body.classList.contains('still')"), (want, got))
+    g.evaluate("document.querySelector('.in-list').scrollIntoView({ block: 'center' })"); g.screenshot(path=str(work / 'frames.png')); g.click('.in-list'); g.wait_for_selector('#viewer[open]'); g.wait_for_timeout(60)
+    C.check('A small picture zoomed in on a label opens as the whole photograph, as it was taken', V() == {'zoom': 0, 'turn': 0, 'position': [0.5, 0.5]} and g.evaluate("document.getElementById('viewer').dataset.whole") == 'yes', V()); g.screenshot(path=str(work / 'viewer.png'))
+    move([(185, 380), (215, 380)], [(120, 380), (280, 380)]); C.check('Full screen: two fingers zoom in', V()['zoom'] > 0.5, V()); tap2(200, 380); C.check('Full screen: a double tap shows it all again', V()['zoom'] == 0, V()); g.click('[data-view=turn]'); C.check('Full screen: turning is possible', V()['turn'] == 1); g.click('[data-view=close]')
+    C.check('Nothing done in full screen is kept', show() == got and not g.evaluate("document.getElementById('viewer').open"), show()); g.click('.in-detail'); g.wait_for_selector('#viewer[open]'); C.check('The next opening starts with the whole photograph again', V()['turn'] == 0 and V()['zoom'] == 0); g.keyboard.press('Escape'); g.wait_for_timeout(50); C.check('The page scrolls again after closing', not g.evaluate("document.body.classList.contains('still')"))
+    C.check('No errors on the way', not errs, errs); ctx.close()
+    ctx = p.chromium.launch_persistent_context(str(work / 'adjust-mac'), executable_path=CHROME, args=['--no-sandbox'], viewport={'width': 1280, 'height': 800}); g = ctx.pages[0]; g.goto(url); ready(g); g.evaluate('LAB.steps.fill()'); g.click('[data-act=adjust]'); g.wait_for_selector('#adjust[open]'); g.wait_for_timeout(80)
+    b = g.evaluate("(() => { const r = document.querySelector('.adj-stage').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()"); x, y = b[0] + b[2] / 2, b[1] + b[3] / 2; o = S(); g.mouse.move(x, y); g.mouse.down(); g.mouse.move(x - 40, y, steps=5); g.mouse.up(); C.check('Computer: dragging with the mouse', S()['position'][0] > o['position'][0], S())
+    o = S(); g.evaluate("a => document.querySelector('.adj-stage').dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -60, clientX: a[0], clientY: a[1], cancelable: true }))", [x, y]); C.check('Computer: pinching on the trackpad', S()['zoom'] > o['zoom'], S()); C.check('Computer: everything fits in the window', g.evaluate("(() => { const d = document.getElementById('adjust'); return d.scrollHeight <= d.clientHeight + 1; })()")); ctx.close()
+
+
+def picture_checks(C, pg):
+    """Colours, and nothing left in a finished picture. A wide-colour (Display P3) photograph is made here, with a known colour in it."""
+    import base64, io, struct
+    from PIL import Image, ImageCms
+    C.group('Finished pictures: colours, and nothing else inside'); icc = bytearray(ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes()); s15 = lambda v: struct.pack('>i', round(v * 65536))
+    for k in range(struct.unpack('>I', icc[128:132])[0]):
+        sig, off = bytes(icc[132 + k * 12:136 + k * 12]), struct.unpack('>I', icc[136 + k * 12:140 + k * 12])[0]; v = {b'rXYZ': (.51512, .2412, -.00105), b'gXYZ': (.29198, .69225, .04189), b'bXYZ': (.1571, .06657, .78407)}.get(sig)
+        if v: icc[off + 8:off + 20] = b''.join(map(s15, v))
+    for name, colour in (('cigar wrapper', (122, 74, 44)), ('whisky', (190, 110, 40)), ('red label', (150, 40, 40)), ('grey', (128, 128, 128))):
+        im = Image.new('RGB', (3000, 2250), colour); f = io.BytesIO(); ex = Image.Exif(); ex[271] = 'Maker'; ex[274] = 6; gps = ex.get_ifd(0x8825); gps[1] = 'N'; gps[2] = (43.0, 39.0, 0.0); im.save(f, 'JPEG', quality=95, icc_profile=bytes(icc), exif=ex, comment=b'a comment')
+        want = ImageCms.profileToProfile(Image.new('RGB', (1, 1), colour), ImageCms.ImageCmsProfile(io.BytesIO(bytes(icc))), ImageCms.createProfile('sRGB'), renderingIntent=1).getpixel((0, 0))
+        r = pg.evaluate("""async (s) => { const b = Uint8Array.from(atob(s), c => c.charCodeAt(0)), o = await LAB.imaging.process(new File([b], 'x.jpg', { type: 'image/jpeg' }), 'photo library'), u = new Uint8Array(await o.image.arrayBuffer()); let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode(...u.subarray(i, i + 8192)); return { rep: o.report, out: btoa(t), dirty: await LAB.util.auditJpeg(new Blob([b])) }; }""", base64.b64encode(f.getvalue()).decode())
+        o = Image.open(io.BytesIO(base64.b64decode(r['out']))); got = o.convert('RGB').getpixel((o.width // 2, o.height // 2)); rep = r['rep']
+        C.check('%s: the colour is right after converting from wide colour (expected %s)' % (name, want), max(abs(x - y) for x, y in zip(got, want)) <= 3, got); C.check('%s: location, camera data and comment gone; standard colour profile; upright' % name, rep['input']['hasGps'] and rep['nothingButThePicture'] and rep['locationRemoved'] and ImageCms.getProfileDescription(ImageCms.ImageCmsProfile(io.BytesIO(o.info['icc_profile']))).strip() == 'sRGB built-in' and not o.getexif() and 'comment' not in o.info and o.size == (1536, 2048), (rep, o.size))
+    C.check('The independent check does notice camera data, a comment and another colour profile', not r['dirty']['clean'] and len(r['dirty']['extra']) >= 3, r['dirty'])
 
 
 def new_checks(C, p, work, url, pg, packages):
@@ -307,9 +365,15 @@ def new_checks(C, p, work, url, pg, packages):
     for w, h, col, name in ((2048, 1536, 'cigars', 'landscape group of cigars'), (1536, 2048, 'cigars', 'portrait cigar'), (1280, 2048, 'wine', 'bottle'), (2048, 1365, 'liquor', 'box')):
         for mode, px, py in (('fit', .5, .5), ('fill', .5, .5), ('fill', 0, 1), ('fit', .2, .9)):
             ok, d = frames_match(fp, w, h, col, mode, px, py); C.check('%s, %s at %g, %g: list and detail frames match pixel by pixel' % (name, mode, px, py), ok, d)
+    for w, h, col, more, mode, px, py in ((2048, 1536, 'cigars', {'turn': 1}, 'fill', .5, .5), (2048, 1536, 'cigars', {'turn': 3}, 'fit', .5, .5), (2048, 1536, 'cigars', {'zoom': 3.2}, 'fill', .31, .2), (1280, 2048, 'wine', {'zoom': 2, 'turn': 2}, 'fill', .5, .8), (2048, 1536, 'liquor', {'zoom': .5, 'turn': 1}, 'fit', .2, .7), (1536, 2048, 'cigars', {'zoom': 5, 'turn': 3}, 'fill', 1, 0)):
+        ok, d = frames_match(fp, w, h, col, mode, px, py, more); C.check('%d x %d in %s, %s %s: list and detail frames match pixel by pixel' % (w, h, col, mode, more), ok, d)
     fctx.close()
+    adjust_checks(C, p, work, url); picture_checks(C, pg)
     C.check('Fit never cuts anything off, whatever the shape', pg.evaluate("[[4000,500],[500,4000],[2048,1536],[1280,2048],[1,1]].every(d => ['wine','liquor','cigars'].every(c => ['list','listSmall','detail','detailSmall'].every(w => LAB.frames.place(d[0], d[1], ...LAB.frames.size(w, c), { mode: 'fit', position: [0.3, 0.9] }).whole)))"))
-    pg.evaluate('LAB.steps.fill()'); pg.click('.pv-viewer'); C.check('The full-screen viewer shows the whole photograph even when Fill is chosen', pg.evaluate("getComputedStyle(document.querySelector('#viewer img')).objectFit") == 'contain' and pg.is_visible('#viewer')); pg.click('#viewer'); pg.evaluate('LAB.steps.fit()')
+    C.check('Zoom and turn can never leave the photograph outside its frame', pg.evaluate("""() => { for (let i = 0; i < 20000; i++) { const R = Math.random, iw = 200 + R() * 4000, ih = 200 + R() * 4000, [fw, fh] = LAB.frames.size(['list', 'detail'][i % 2], ['wine', 'cigars'][i % 3 % 2]), p = LAB.frames.place(iw, ih, fw, fh, { mode: 'fit', zoom: R() * 6, turn: i % 4, position: [R(), R()] }), e = 1e-6;
+      for (const [x, w, f] of [[p.x, p.width, fw], [p.y, p.height, fh]]) if (w >= f ? x > e || x + w < f - e : x < -e || x + w > f + e) return false; } return true; }"""))
+    C.check('Impossible zooms and positions are brought back into range', pg.evaluate("""() => { return LAB.versions.display({ mode: 'fill', zoom: 99, position: [3, -1] }).zoom === 6; }"""))
+    C.check('A record without zoom or turn is written exactly as before, so older backups keep their fingerprints', pg.evaluate("JSON.stringify([LAB.versions.display({ mode: 'fill', position: [0.5, 0.4] }), LAB.versions.display({ mode: 'fit', position: [0.5, 0.5], zoom: 0, turn: 0 }), LAB.versions.display({ mode: 'fit', position: [0.123456, 2], zoom: 3, turn: 5 })])") == '[{"mode":"fill","position":[0.5,0.4]},{"mode":"fit","position":[0.5,0.5]},{"mode":"fill","position":[0.123,1],"zoom":3,"turn":1}]')
 
     pg.evaluate('LAB.db.eraseAll()')
     for step, group in (('display-check', 'Fit or Fill and position survive a new workbook, backup, erase, restore and a database upgrade'), ('import-checks', 'Photograph package import (the same checks the phone runs)'), ('conflict-checks', 'The same photograph changed on two devices (both played on one, as the phone runs it)')):
@@ -365,7 +429,7 @@ def new_checks(C, p, work, url, pg, packages):
     pid = pg.evaluate("LAB.db.all('photos').then(a => a.filter(r => r.state === 'attached')[0].photoId)"); pg.evaluate("id => LAB.library.setDisplay(id, 'fill', [0.1, 0.5])", pid); mac.evaluate("id => LAB.library.setDisplay(id, 'fill', [0.9, 0.5])", pid)
     ra, rb = (x.evaluate("id => LAB.db.get('photos', id).then(r => ({ rev: r.rev, hash: r.contentHash, v: r.versionId }))", pid) for x in (pg, mac)); C.check('Both now hold the same revision number and image, with different positions', ra['rev'] == rb['rev'] and ra['hash'] == rb['hash'] and ra['v'] != rb['v'], [ra, rb])
     f = save(pg, 'phone2.zip'); v = feed(mac, '#verify-files', f, 'T22'); C.check('Verifying the phone’s backup on the Mac does not mark the Mac’s version as backed up', v['details']['comparedWithThisDevice']['changedOnBoth'] == 1 and not mac.evaluate("id => LAB.db.get('photos', id).then(r => LAB.archive.covered(r))", pid), v['details'])
-    feed(mac, '#restore-files', f, 'T41'); C.check('Restoring it lists the conflict, leaves the Mac’s version alone and shows both for a decision', mac.evaluate("id => LAB.db.get('photos', id).then(r => r.versionId)", pid) == rb['v'] and mac.locator('.conflict').count() == 1 and 'Fit or Fill and position' in mac.inner_text('.conflict'))
+    feed(mac, '#restore-files', f, 'T41'); C.check('Restoring it lists the conflict, leaves the Mac’s version alone and shows both for a decision', mac.evaluate("id => LAB.db.get('photos', id).then(r => r.versionId)", pid) == rb['v'] and mac.locator('.conflict').count() == 1 and 'Fit or Fill, zoom, turn and position' in mac.inner_text('.conflict'))
     mac.click('.conflict [data-choice="other"]'); until(mac, "LAB.db.all('conflicts').then(c => c.every(x => x.status === 'decided'))"); C.check('Choosing the other version applies it', mac.evaluate("id => LAB.db.get('photos', id).then(r => r.display.position[0])", pid) == 0.1)
     only = mac.evaluate("id => LAB.db.all('photos').then(a => a.filter(r => r.state === 'attached' && r.photoId !== id)[0].photoId)", pid); mac.evaluate("id => LAB.library.setDisplay(id, 'fill', [0.25, 0.75])", only)
     f = save(mac, 'mac2.zip'); r = feed(pg, '#restore-files', f, 'T41'); C.check('A photograph changed only on the Mac is brought over, after asking', pg.evaluate("id => LAB.db.get('photos', id).then(r => r.display.position[1])", only) == 0.75 and code(pg) == code(mac)); C.check('The phone is not asked again', pg.evaluate("LAB.db.count('conflicts')") == 0 and not r['details'].get('changedOnBothKeptForReview'), r['details'])

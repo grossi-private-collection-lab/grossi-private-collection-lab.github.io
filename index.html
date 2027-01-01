@@ -27,7 +27,18 @@
 </header>
 <main id="app"></main>
 <div id="busy" class="busy" hidden><div class="busy-box"><div id="busy-title">Working…</div><div class="bar"><div id="busy-bar"></div></div><div id="busy-note" class="note"></div><button id="busy-cancel" class="btn ghost" hidden>Stop</button></div></div>
-<div id="viewer" class="viewer" hidden><img alt="The whole photograph"><span>Tap to close</span></div>
+<dialog id="viewer" class="viewer" aria-label="The whole photograph"><div class="view-stage" tabindex="0" role="group" aria-label="The whole photograph. Plus and minus zoom, arrow keys move."><img alt="The whole photograph" draggable="false"></div>
+  <div class="view-bar"><button type="button" class="btn ghost" data-view="turn">Turn 90°</button><button type="button" class="btn" data-view="close">Close</button></div></dialog>
+<dialog id="adjust" class="adjust" aria-label="Adjust photo">
+  <div class="adj-top"><button type="button" class="btn ghost" data-adj="cancel">Cancel</button><b>Adjust photo</b><button type="button" class="btn" data-adj="save">Save</button></div>
+  <p class="adj-help">Drag with one finger, pinch with two. Double-tap to see it all.</p>
+  <div class="adj-main"><div class="adj-stage art" tabindex="0" role="group" aria-label="What the small picture shows. Arrow keys move, plus and minus zoom, R turns."><img alt="" draggable="false"></div>
+    <div class="adj-side" aria-hidden="true"><div class="art in-list"><img alt=""></div><small>List</small><div class="art in-detail"><img alt=""></div><small>Detail</small></div></div>
+  <div id="adj-note" class="adj-note" aria-live="polite"></div>
+  <label class="slide">Zoom <input type="range" id="adj-zoom" min="0" max="600" value="0"></label>
+  <div class="adj-row"><button type="button" class="btn ghost" data-adj="left90" aria-label="Turn left a quarter turn">↺ 90°</button><button type="button" class="btn ghost" data-adj="right90" aria-label="Turn right a quarter turn">↻ 90°</button><button type="button" class="btn ghost" data-adj="fit">Fit</button><button type="button" class="btn ghost" data-adj="fill">Fill</button><button type="button" class="btn ghost" data-adj="reset">Reset</button></div>
+  <div class="adj-row small"><button type="button" class="btn ghost" data-adj="out" aria-label="Zoom out">−</button><button type="button" class="btn ghost" data-adj="in" aria-label="Zoom in">+</button><button type="button" class="btn ghost" data-adj="left" aria-label="Move left">←</button><button type="button" class="btn ghost" data-adj="right" aria-label="Move right">→</button><button type="button" class="btn ghost" data-adj="up" aria-label="Move up">↑</button><button type="button" class="btn ghost" data-adj="down" aria-label="Move down">↓</button></div>
+</dialog>
 <footer class="foot">Grossi Lab build <span id="build"></span> · <span id="mode"></span></footer>
 <script src="js/util.js"></script>
 <script src="js/identity.js"></script>
@@ -41,6 +52,7 @@
 <script src="js/importer.js"></script>
 <script src="js/synthpkg.js"></script>
 <script src="js/frames.js"></script>
+<script src="js/adjust.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

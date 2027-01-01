@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const LAB = (window.LAB = window.LAB || {});
-  LAB.BUILD = '4A.2.2';
+  LAB.BUILD = '4A.2.3';
 
   const CRC = new Uint32Array(256);
   for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; CRC[n] = c >>> 0; }
@@ -48,9 +48,31 @@
   U.onScreen = () => (document.hidden ? new Promise((res) => { const f = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', f); res(); } }; document.addEventListener('visibilitychange', f); }) : Promise.resolve());
   /** Wait for a promise, but not for ever. Some browsers have been seen to leave a request unanswered. */
   U.within = (promise, ms, what) => new Promise((res, rej) => { const stop = U.patience(ms, () => { const e = new Error('The browser did not answer within ' + ms / 1000 + ' seconds: ' + what); e.name = 'TimeoutError'; rej(e); }); promise.then((v) => { stop(); res(v); }, (e) => { stop(); rej(e); }); });
+  /** The one colour profile every stored picture carries: plain sRGB, with no device, maker or program named in it. A canvas always holds sRGB,
+      so a picture from a wide-colour camera has already been converted when it gets here. */
+  U.SRGB = Uint8Array.from(atob('AAACTAAAAAAEQAAAbW50clJHQiBYWVogB+oAAQABAAAAAAAAYWNzcEFQUEwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPbWAAEAAAAA0y0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALZGVzYwAAAQgAAAA2Y3BydAAAAUAAAABMd3RwdAAAAYwAAAAUY2hhZAAAAaAAAAAsclhZWgAAAcwAAAAUYlhZWgAAAeAAAAAUZ1hZWgAAAfQAAAAUclRSQwAAAggAAAAgZ1RSQwAAAggAAAAgYlRSQwAAAggAAAAgY2hybQAAAigAAAAkbWx1YwAAAAAAAAABAAAADGVuVVMAAAAaAAAAHABzAFIARwBCACAAYgB1AGkAbAB0AC0AaQBuAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAADAAAAAcAE4AbwAgAGMAbwBwAHkAcgBpAGcAaAB0ACwAIAB1AHMAZQAgAGYAcgBlAGUAbAB5WFlaIAAAAAAAAPbWAAEAAAAA0y1zZjMyAAAAAAABDEIAAAXe///zJQAAB5MAAP2Q///7of///aIAAAPcAADAblhZWiAAAAAAAABvoAAAOPUAAAOQWFlaIAAAAAAAACSfAAAPhAAAtsNYWVogAAAAAAAAYpcAALeHAAAY2XBhcmEAAAAAAAMAAAACZmYAAPKnAAANWQAAE9AAAApbY2hybQAAAAAAAwAAAACj1wAAVHsAAEzNAACZmgAAJmYAAA9c'), (c) => c.charCodeAt(0));
+  const text = (b, o, n) => String.fromCharCode.apply(null, b.subarray(o, Math.min(b.length, o + n)));
+  const parts = (b) => { const out = []; let p = 2; while (p + 4 <= b.length && b[p] === 0xff) { const m = b[p + 1]; if (m === 0xff) { p++; continue; } if (m === 0xda) break; const end = p + 2 + ((b[p + 2] << 8) | b[p + 3]); out.push({ m, p, end, id: text(b, p + 4, 12) }); p = end; } out.rest = p; return out; };
+  /** Take every note out of a JPEG the browser made and leave only the picture, with the standard colour profile. Safari's own encoder writes a small
+      camera-data block into each picture (colour space and size, not location), and browsers add colour profiles that can name their maker. */
+  U.cleanJpeg = async (blob) => {
+    const b = new Uint8Array(await blob.arrayBuffer()), removed = []; if (b[0] !== 0xff || b[1] !== 0xd8) return { blob, removed };
+    const seg = parts(b), keep = [b.subarray(0, 2)], n = U.SRGB.length + 16, icc = new Uint8Array(n + 2); icc.set([0xff, 0xe2, n >> 8, n & 255]); icc.set([...'ICC_PROFILE\0'].map((c) => c.charCodeAt(0)), 4); icc.set([1, 1], 16); icc.set(U.SRGB, 18);
+    const jfif = (s) => s.m === 0xe0 && s.id.startsWith('JFIF'); for (const s of seg) if (jfif(s)) keep.push(b.subarray(s.p, s.end)); keep.push(icc);
+    for (const s of seg) { if (jfif(s)) continue; if (s.m === 0xfe || (s.m >= 0xe0 && s.m <= 0xef && s.m !== 0xee)) { const isIcc = s.m === 0xe2 && s.id.startsWith('ICC_PROFILE'); removed.push((s.m === 0xfe ? 'comment' : s.id.startsWith('Exif') ? 'Exif' : isIcc ? 'colour profile' : 'APP' + (s.m - 0xe0)) + ' ' + (s.end - s.p - 2) + ' bytes'); } else keep.push(b.subarray(s.p, s.end)); }
+    keep.push(b.subarray(seg.rest)); return { blob: new Blob([await new Blob(keep).arrayBuffer()], { type: 'image/jpeg' }), removed };
+  };
+  /** Read a finished picture again from the beginning, trusting nothing that was done before, and name everything in it that is not the picture itself. */
+  U.auditJpeg = async (blob) => {
+    const b = new Uint8Array(await blob.arrayBuffer()), extra = []; let profile = 'none'; if (b[0] !== 0xff || b[1] !== 0xd8) return { clean: false, extra: ['not a JPEG'], profile };
+    const seg = parts(b); for (const s of seg) { const m = s.m; if (m === 0xe2 && s.id.startsWith('ICC_PROFILE')) { const d = b.subarray(s.p + 18, s.end); profile = d.length === U.SRGB.length && d.every((v, i) => v === U.SRGB[i]) ? 'standard sRGB' : 'other'; if (profile === 'other') extra.push('a colour profile that is not the standard one'); }
+      else if (!((m === 0xe0 && s.id.startsWith('JFIF')) || m === 0xee || m === 0xdb || m === 0xdd || (m >= 0xc0 && m <= 0xcf))) extra.push((m === 0xfe ? 'comment' : 'block ' + m.toString(16)) + ' ' + s.id.replace(/[^ -~]/g, '')); }
+    if (b[seg.rest + 1] !== 0xda) extra.push('unreadable structure'); if (b[b.length - 2] !== 0xff || b[b.length - 1] !== 0xd9) extra.push('something after the end of the picture'); return { clean: !extra.length && profile === 'standard sRGB', extra, profile };
+  };
   U.ENCODE_LIMIT = 4000; U.encodeFallbacks = 0; U.encodeDirect = false;
   /** Encode a canvas. If the browser's background encoder never answers, encode directly instead, and keep doing so until the lab is next opened. */
-  U.toBlob = async (canvas, type, q) => {
+  U.toBlob = async (canvas, type, q) => { const made = await U.encodeRaw(canvas, type, q); return type === 'image/jpeg' ? (await U.cleanJpeg(made)).blob : made; };
+  U.encodeRaw = async (canvas, type, q) => {
     try { if (U.encodeDirect) throw Object.assign(new Error('direct'), { name: 'TimeoutError' }); return await U.within(new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('The image could not be encoded'))), type, q)), U.ENCODE_LIMIT, 'encoding a picture'); }
     catch (e) { if (e.name !== 'TimeoutError') throw e; U.encodeDirect = true; U.encodeFallbacks++; const s = atob(canvas.toDataURL(type, q).split(',')[1]), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); if (!b.length) throw new Error('The image could not be encoded'); return new Blob([b], { type }); }
   };
